@@ -85,8 +85,8 @@ kampungku/
 ## 🗺️ Rencana Pengembangan Selanjutnya (Roadmap)
 
 - [x] Implementasi sistem grid tanah menggunakan `TileMapLayer` dan selektor petak 64x64.
-- [x] Sistem interaksi alat mencangkul tanah (*tilling*), mendukung tombol Spasi dan tombol aksi sentuh mobile.
-- [ ] Sistem menyiram air (*watering can*) dan menabur benih tanaman.
-- [ ] Siklus pertumbuhan tanaman lokal (padi, jagung, cabai).
-- [ ] Tampilan antarmuka (*UI/HUD*) untuk tas inventaris (*inventory*) dan joystick virtual layar sentuh.
+- [x] Sistem interaksi alat mencangkul tanah (*tilling*), mendukung tombol Spasi dan tap langsung mobile.
+- [x] Sistem menyiram air (*gembor*) dan menabur benih tanaman.
+- [x] Siklus pertumbuhan tanaman lokal (padi, jagung, cabai merah) hingga panen & masuk penyimpanan.
+- [x] Tampilan antarmuka (*UI/HUD*) Hotbar & Kotak Loadout / Tas Penyimpanan (18 slot) serta efek suara (*SFX*).
 - [ ] Siklus waktu (pagi, siang, sore, malam) dan cuaca tropis (hujan/panas).

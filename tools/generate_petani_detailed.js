@@ -1,12 +1,14 @@
 /**
- * Detailed 16-bit Pixel Art Indonesian Village Youth ("Pemuda Desa") Generator
- * Canvas: 42x52 logical pixels, scaled 3x -> 126x156 PNG (zero anti-aliasing, zero mixels)
- * Features:
- *   - Organic curved chibi-RPG anatomy (sloped shoulders, youthful jawline, diagonal bent-knee strides!)
- *   - Authentic Pemuda Desa details: woven bamboo caping, tousled bangs, cream baju koko
- *     with rolled sleeves, red village shoulder cloth, green batik waist sash with swaying tail,
- *     rolled brown pangsi trousers, and Indonesian blue-strap sandal jepit!
- *   - 4-frame breathing + eye-blink idle, 6-frame fluid walk cycle, 3-frame dynamic hoe action
+ * Crisp Chibi 16-Bit Pixel Art Indonesian Village Youth ("Pemuda Desa") Generator
+ * Matched directly to the clean super-deformed chibi RPG pixel-art reference style:
+ *   - Canvas: 44x52 logical pixels @ 3x -> 132x156 PNG (zero blur, zero mixels)
+ *   - Signature proportions: big cute rounded head with soft tapered chin & protruding ears,
+ *     crisp 3x3 dark eyes with upper-left 1x1 white catchlight, neat floating eyebrows,
+ *     warm rosy cheek blushes, sloped chibi shoulders, compact outfit & sturdy short legs
+ *   - Authentic Indonesian Pemuda Desa identity: clean golden woven bamboo caping with
+ *     red cloth band, dark bangs, cream baju koko, red shoulder cloth, emerald batik waist
+ *     sash with swaying tail, rolled dark-brown pangsi trousers, and blue-strap sandal jepit!
+ *   - 4-frame idle (breathing + blink + cloth sway), 6-frame bouncy walk, 3-frame hoe action
  *
  * Run: node tools/generate_petani_detailed.js
  */
@@ -15,8 +17,8 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const SCALE = 3; // 42x52 * 3 = 126x156 px
-const FW = 42;
+const SCALE = 3; // 44x52 * 3 = 132x156 px
+const FW = 44;
 const FH = 52;
 
 // ============================================================================
@@ -78,6 +80,9 @@ function hexToRGBA(hex) {
   return [r, g, b, a];
 }
 
+// ============================================================================
+// Crisp Cel-Shaded Chibi Pixel Canvas
+// ============================================================================
 class PixelCanvas {
   constructor(w, h) {
     this.w = w;
@@ -117,8 +122,21 @@ class PixelCanvas {
   }
 
   rect(x, y, w, h, hex) {
-    for (let dy = 0; dy < h; dy++) {
-      for (let dx = 0; dx < w; dx++) this.px(x + dx, y + dy, hex);
+    const ix = Math.round(x), iy = Math.round(y), iw = Math.round(w), ih = Math.round(h);
+    for (let dy = 0; dy < ih; dy++) {
+      for (let dx = 0; dx < iw; dx++) this.px(ix + dx, iy + dy, hex);
+    }
+  }
+
+  // Row-by-row symmetric/custom-taper shape helper (guarantees silky smooth chibi curves!)
+  spanRows(startY, rows, fillFn) {
+    for (let i = 0; i < rows.length; i++) {
+      const [x0, x1] = rows[i];
+      const y = startY + i;
+      for (let x = x0; x <= x1; x++) {
+        const col = typeof fillFn === 'function' ? fillFn(x, y, i, x0, x1) : fillFn;
+        if (col) this.px(x, y, col);
+      }
     }
   }
 
@@ -140,7 +158,7 @@ class PixelCanvas {
     }
   }
 
-  blit(other, ox, oy, flipX = false) {
+  blit(other, ox = 0, oy = 0, flipX = false) {
     for (let y = 0; y < other.h; y++) {
       for (let x = 0; x < other.w; x++) {
         const sx = flipX ? (other.w - 1 - x) : x;
@@ -150,7 +168,7 @@ class PixelCanvas {
     }
   }
 
-  outline(hex = '#1d131a') {
+  outline(hex = '#241414') {
     const copy = new Uint8Array(this.data);
     const hasA = (x, y) => x >= 0 && x < this.w && y >= 0 && y < this.h && copy[(y * this.w + x) * 4 + 3] > 0;
     for (let y = 0; y < this.h; y++) {
@@ -162,9 +180,18 @@ class PixelCanvas {
     }
   }
 
-  withGroundShadow(cx, cy, rx, ry, hex = '#1c141d46') {
+  // Draw an isolated body part with its own crisp unbroken 1px dark outline!
+  layer(drawFn, outlineHex = '#241414') {
+    const tmp = new PixelCanvas(this.w, this.h);
+    drawFn(tmp);
+    if (outlineHex) tmp.outline(outlineHex);
+    this.blit(tmp, 0, 0);
+  }
+
+  withGroundShadow(cx, cy, rx, ry) {
     const out = new PixelCanvas(this.w, this.h);
-    out.ellipse(cx, cy, rx, ry, hex);
+    out.ellipse(cx, cy, rx, ry, '#231c2924');
+    out.ellipse(cx, cy, rx * 0.72, ry * 0.68, '#231c2920');
     out.blit(this, 0, 0);
     return out;
   }
@@ -194,432 +221,592 @@ class PixelCanvas {
 }
 
 // ============================================================================
-// Rich Hue-Shifted 16-Bit Indonesian Village Youth Palette
+// Clean Flat Cel-Shaded Chibi Palette (Matched to Reference Image!)
 // ============================================================================
 const C = {
-  OUT: '#1d131a',
-  SEAM_SKIN: '#82462b',
-  SEAM_CLOTH: '#756452',
-  SEAM_PANTS: '#29170d',
-  SEAM_GREEN: '#164523',
+  OUT: '#261816',
 
-  // Woven Bamboo Caping
-  HAT_SPEC: '#fae39c',
-  HAT_LIGHT: '#e8bc64',
-  HAT_MID: '#cc913b',
-  HAT_SHAD: '#9e6521',
-  HAT_DEEP: '#693c13',
-  HAT_RIM: '#7d4a1b',
+  // Woven Bamboo Caping (Warm sun-dried bamboo straw + earthy batik-red ribbon!)
+  HAT_HI: '#ebd494',
+  HAT_BASE: '#d4ab63',
+  HAT_SHAD: '#ad7f3d',
+  HAT_UNDER: '#7d5324',
+  BAND_HI: '#cf5a4c',
+  BAND_BASE: '#ad3e34',
+  BAND_SHAD: '#7d2620',
 
-  // Tousled Dark Indonesian Hair
-  HAIR_DARK: '#1a1118',
-  HAIR_BASE: '#2e2027',
-  HAIR_HIGH: '#543b42',
+  // Smooth Warm Dark-Chestnut Hair
+  HAIR_HI: '#5e4032',
+  HAIR_BASE: '#3b261d',
+  HAIR_SHAD: '#291914',
 
-  // Warm Sawo Matang Youthful Skin Ramp
-  SKIN_HI: '#fad0a7',
-  SKIN_BASE: '#eba97a',
-  SKIN_SHAD: '#c98253',
-  SKIN_DEEP: '#9c5935',
-  BLUSH: '#e38471',
+  // Warm Peachy-Tan Chibi Skin (Clean flat 2-tone + soft rosy cheeks!)
+  SKIN_HI: '#fad7b8',
+  SKIN_BASE: '#ebb98f',
+  SKIN_SHAD: '#cf9369',
+  BLUSH: '#de8b7e',
+  MOUTH: '#ab6049',
 
-  // Cream Linen Baju Koko / Village Shirt (Rolled Sleeves)
-  SHIRT_HI: '#fcf7eb',
-  SHIRT_BASE: '#ede2cb',
-  SHIRT_SHAD: '#cbbba0',
-  SHIRT_DEEP: '#9e8b6f',
-  COLLAR_TRIM: '#8f5932',
+  EYE: '#1f1315',
+  WHITE: '#faf6ee',
 
-  // Red Village Scarf / Handuk Kecil on Shoulder
-  SCARF_HI: '#eb5e49',
-  SCARF_MID: '#c43a2b',
-  SCARF_DARK: '#872219',
+  // Natural Unbleached Cream Linen Baju Koko
+  SHIRT_HI: '#f5efe2',
+  SHIRT_BASE: '#e6dbc5',
+  SHIRT_SHAD: '#c4b499',
+  COLLAR: '#8f6240',
 
-  // Green Batik Waist Sarung/Sash + Gold Batik Accents
-  SASH_HI: '#64c973',
-  SASH_BASE: '#34994a',
-  SASH_SHAD: '#1f6b32',
-  SASH_GOLD: '#f0cc6c',
+  // Earthy Red Batik Village Shoulder Cloth (Handuk Kecil)
+  SCARF_HI: '#cf5e4e',
+  SCARF_BASE: '#ad4236',
+  SCARF_SHAD: '#7d2922',
 
-  // Rolled Dark-Brown Pangsi Village Trousers
-  PANTS_HI: '#7d5439',
-  PANTS_BASE: '#5c3a24',
-  PANTS_SHAD: '#3d2414',
+  // Earthy Forest-Sage Batik Waist Sarung Sash + Warm Gold Motifs
+  SASH_HI: '#6e9e68',
+  SASH_BASE: '#4c7d4d',
+  SASH_SHAD: '#325937',
+  SASH_GOLD: '#e3c674',
 
-  // Classic Indonesian Blue-Strap Flip-Flop Sandals (Sandal Jepit!)
-  SANDAL_SOLE: '#dce6ed',
-  SANDAL_SHAD: '#9fb2c2',
-  SANDAL_STRAP: '#2576cf',
-  SANDAL_STRAP_DK: '#164d8f',
+  // Rolled Dark-Umber Pangsi Village Trousers
+  PANTS_HI: '#78553f',
+  PANTS_BASE: '#593d2c',
+  PANTS_SHAD: '#3b271c',
 
-  EYE_DARK: '#1a111a',
-  EYE_IRIS: '#3b2420',
-  WHITE: '#ffffff',
+  // Classic Indonesian Village Blue-Strap Sandal Jepit (muted natural blue!)
+  SANDAL_SOLE: '#e8ebe8',
+  SANDAL_SHAD: '#b5bdb8',
+  SANDAL_BLUE: '#4879a6',
+  SANDAL_BLUE_DK: '#2d5278',
 };
 
 // ============================================================================
-// Shared Organic Woven Caping Renderer
+// Solid Zero-Pinhole Clean Chibi Bamboo Caping Renderer
 // ============================================================================
-function drawCaping(c, cx, topY, tiltX = 0) {
-  const widths = [2, 4, 8, 12, 16, 20, 24, 26, 28, 30, 32, 30, 26];
-  for (let ry = 0; ry < widths.length; ry++) {
-    const w = widths[ry];
-    const shiftX = Math.round(tiltX * (1 - ry / widths.length));
-    const x0 = Math.round(cx - w / 2) + shiftX;
-    const y = topY + ry;
-    for (let dx = 0; dx < w; dx++) {
-      const px = x0 + dx;
-      const frac = dx / Math.max(1, w - 1);
-      const edgeDrop = (ry === 10 && (dx < 2 || dx > w - 3)) ? 1 : 0;
-
-      let col = C.HAT_MID;
-      if (ry === 0) col = C.HAT_RIM;
-      else if (ry === 1) col = C.HAT_SPEC;
-      else if (ry >= 11) col = (ry === 11 && (dx < 3 || dx > w - 4)) ? C.HAT_RIM : C.HAT_DEEP;
-      else if (ry === 10) col = (dx % 3 === 0) ? C.HAT_SHAD : C.HAT_RIM;
-      else {
-        const weave = (dx + ry * 2) % 4;
-        const rib = (Math.abs(dx - w / 2) % 5 < 1);
-        if (frac < 0.32) col = (weave === 0) ? C.HAT_SPEC : C.HAT_LIGHT;
-        else if (frac < 0.68) col = (weave === 0) ? C.HAT_LIGHT : (rib ? C.HAT_SHAD : C.HAT_MID);
-        else col = (weave === 1) ? C.HAT_MID : C.HAT_SHAD;
+function drawChibiCaping(c, cx, topY, tiltX = 0) {
+  c.layer((l) => {
+    // 1. Solid continuous wide curved hat brim (zero pinholes, crisp rounded outer tips!)
+    const sxB = Math.round(tiltX * 0.35);
+    const bx = cx + sxB;
+    const brimSpans = [
+      [bx - 12, bx + 12], // y = topY + 6 (crown base merge)
+      [bx - 15, bx + 15], // y = topY + 7 (upper brim flare)
+      [bx - 17, bx + 17], // y = topY + 8 (widest rounded brim tip)
+      [bx - 16, bx + 16], // y = topY + 9 (brim body)
+      [bx - 13, bx + 13], // y = topY + 10 (underside curve)
+    ];
+    l.spanRows(topY + 6, brimSpans, (x, _y, rowIdx) => {
+      if (rowIdx === 4) return C.HAT_UNDER;
+      if (rowIdx === 3) {
+        if (Math.abs(x - bx) <= 10) return C.HAT_UNDER;
+        return (x < bx) ? C.HAT_BASE : C.HAT_SHAD;
       }
-      c.px(px, y + edgeDrop, col);
+      if (rowIdx === 2) {
+        if (x < bx - 4) return C.HAT_HI;
+        if (x > bx + 7) return C.HAT_SHAD;
+        return C.HAT_BASE;
+      }
+      if (rowIdx === 1) {
+        if (x < bx + 3) return C.HAT_HI;
+        return C.HAT_BASE;
+      }
+      return C.HAT_BASE;
+    });
+
+    // 2. Smooth Conical-Rounded Bamboo Caping Crown
+    const crownWidths = [4, 8, 12, 16, 18, 20, 22];
+    for (let ry = 0; ry < crownWidths.length; ry++) {
+      const w = crownWidths[ry];
+      const sx = Math.round(tiltX * (1.0 - ry / crownWidths.length));
+      const x0 = Math.round(cx - w / 2) + sx;
+      const y = topY + ry;
+      for (let dx = 0; dx < w; dx++) {
+        const u = dx / Math.max(1, w - 1);
+        let col = C.HAT_BASE;
+        if (ry === 0) col = C.HAT_HI;
+        else if (u < 0.36) col = C.HAT_HI;
+        else if (u > 0.72) col = C.HAT_SHAD;
+        // Minimal crisp woven bamboo diagonal hint
+        if (ry >= 2 && ry <= 4 && (dx === Math.floor(w * 0.30) || dx === Math.floor(w * 0.70))) {
+          col = u < 0.45 ? C.HAT_BASE : C.HAT_SHAD;
+        }
+        l.px(x0 + dx, y, col);
+      }
     }
-  }
-  c.hline(cx - 10, topY + 11, 20, C.HAT_DEEP);
+
+    // 3. Clean Red Village Cloth Ribbon around crown base!
+    const bandY = topY + 6;
+    l.hline(bx - 11, bandY, 23, C.BAND_BASE);
+    l.hline(bx - 10, bandY, 8, C.BAND_HI);
+    l.hline(bx + 5, bandY, 6, C.BAND_SHAD);
+    l.hline(bx - 11, bandY + 1, 23, C.BAND_SHAD);
+    l.hline(bx - 9, bandY + 1, 14, C.BAND_BASE);
+    // Clean sunlit rim stripe directly below red band
+    l.hline(bx - 13, bandY + 2, 27, C.HAT_BASE);
+    l.hline(bx - 12, bandY + 2, 16, C.HAT_HI);
+  }, C.OUT);
 }
 
 // ============================================================================
-// Front & Back View Character Renderer (Sloped Shoulders & Youthful Face!)
+// Front & Back Crisp Chibi Renderer (Rounded Tapered Chin + Sloped Shoulders!)
 // ============================================================================
-function renderFrontBack(isUp, pose) {
+function renderFrontBack(isUp, p) {
   const c = new PixelCanvas(FW, FH);
-  const cx = 21;
-  const by = pose.bob || 0;
-  const hby = pose.headBob !== undefined ? pose.headBob : by;
-  const wide = pose.stanceWide || 0;
+  const cx = 22;
+  const by = p.bob || 0;
+  const hby = p.headBob !== undefined ? p.headBob : by;
+  const wide = p.stanceWide || 0;
 
-  // --- 1. LEGS & SANDAL JEPIT ---
-  const drawLeg = (lx, legTopY, footY, lift, isLeft) => {
-    const legH = Math.max(3, footY - legTopY);
-    c.rect(lx, legTopY, 5, legH - 1, C.PANTS_BASE);
-    c.vline(isLeft ? lx : lx + 4, legTopY, legH - 1, C.PANTS_SHAD);
-    c.vline(lx + 2, legTopY + 1, Math.max(1, legH - 3), C.PANTS_HI);
-    c.hline(lx, legTopY + legH - 2, 5, C.PANTS_HI);
-    c.hline(lx, legTopY + legH - 1, 5, C.PANTS_SHAD);
-    // Bare ankle + foot
-    c.rect(lx + 1, footY - 1, 3, 2, C.SKIN_SHAD);
-    c.rect(lx, footY + 1, 5, 2, lift ? C.SKIN_SHAD : C.SKIN_BASE);
-    if (!lift) {
-      c.px(lx + 2, footY + 1, C.SKIN_HI);
-      c.hline(lx, footY + 3, 5, C.SANDAL_SOLE);
-      c.px(lx + 2, footY + 1, C.SANDAL_STRAP);
-      c.px(lx + 1, footY + 2, C.SANDAL_STRAP);
-      c.px(lx + 3, footY + 2, C.SANDAL_STRAP);
-    } else {
-      c.hline(lx + 1, footY + 2, 3, C.SANDAL_SHAD);
-      c.px(lx + 2, footY + 1, C.SANDAL_STRAP_DK);
-    }
-  };
+  // --- 1. STURDY SHORT CHIBI LEGS & SANDAL JEPIT (y = 37 .. 47) ---
+  const drawLeg = (side, footY, lifted) => {
+    const lx = side < 0 ? (cx - 6 - wide) : (cx + 1 + wide);
+    const legTop = 37 + by;
+    const legH = Math.max(4, footY - legTop);
+    c.layer((l) => {
+      // Rolled Pangsi trouser leg (tapered nicely, crisp center gap!)
+      l.rect(lx, legTop, 5, legH, C.PANTS_BASE);
+      l.vline(lx, legTop, legH, side < 0 ? C.PANTS_HI : C.PANTS_BASE);
+      l.vline(lx + 4, legTop, legH, C.PANTS_SHAD);
+      l.hline(lx, legTop + legH - 1, 5, C.PANTS_SHAD);
 
-  drawLeg(cx - 6 - wide, 37 + by, 44 + (pose.lLegY || 0), pose.lFootLift, true);
-  drawLeg(cx + 1 + wide, 37 + by, 44 + (pose.rLegY || 0), pose.rFootLift, false);
-
-  // --- 2. ARMS (Naturally Sloped Outer Shoulders + Crisp Seam Separation!) ---
-  const drawArm = (side, ax, ay) => {
-    if (pose.armsMode === 'raise') {
-      const rx = cx + side * 8;
-      const ry = 17 + by;
-      c.rect(rx - 1, ry + 4, 4, 5, C.SHIRT_BASE);
-      c.vline(side < 0 ? rx - 1 : rx + 2, ry + 4, 5, C.SHIRT_SHAD);
-      c.hline(rx - 1, ry + 4, 4, C.SHIRT_HI);
-      c.rect(rx - 1, ry, 4, 4, C.SKIN_BASE);
-      c.px(rx, ry + 1, C.SKIN_HI);
-      return;
-    }
-    if (pose.armsMode === 'strike') {
-      const sx = cx + side * 5;
-      const sy = 28 + by;
-      c.rect(sx - 2, sy, 4, 4, C.SHIRT_BASE);
-      c.hline(sx - 2, sy, 4, C.SHIRT_HI);
-      c.rect(cx + side * 3 - 1, sy + 4, 4, 4, C.SKIN_BASE);
-      c.px(cx + side * 3, sy + 5, C.SKIN_HI);
-      return;
-    }
-
-    // Sloped organic sleeve (outermost top corner omitted for natural shoulder curve!)
-    const startX = side < 0 ? ax + 1 : ax;
-    c.hline(startX, ay, 3, C.SHIRT_BASE);
-    c.px(side < 0 ? ax + 2 : ax + 1, ay, C.SHIRT_HI);
-    c.rect(ax, ay + 1, 4, 3, C.SHIRT_BASE);
-    c.vline(side < 0 ? ax : ax + 3, ay + 1, 3, C.SHIRT_SHAD);
-    c.px(side < 0 ? ax + 1 : ax + 2, ay + 1, C.SHIRT_HI);
-    // Rolled cuff
-    c.hline(ax, ay + 4, 4, C.SHIRT_DEEP);
-    // Tapered forearm & rounded hand
-    c.rect(ax, ay + 5, 4, 2, C.SKIN_BASE);
-    c.px(ax + (side < 0 ? 2 : 1), ay + 5, C.SKIN_HI);
-    c.rect(ax + (side < 0 ? 1 : 0), ay + 7, 3, 2, C.SKIN_BASE);
-    c.px(ax + (side < 0 ? 1 : 2), ay + 8, C.SKIN_SHAD);
-  };
-
-  drawArm(-1, cx - 10 + (pose.lArmX || 0), 27 + by + (pose.lArmY || 0));
-  drawArm(1, cx + 6 + (pose.rArmX || 0), 27 + by + (pose.rArmY || 0));
-
-  // --- 3. TORSO (Crisp Inner Arm Seams, Cream Baju Koko, Red Village Cloth, Green Batik Sash) ---
-  c.hline(cx - 5, 26 + by, 10, C.SHIRT_BASE);
-  c.rect(cx - 6, 27 + by, 12, 8, C.SHIRT_BASE);
-  c.rect(cx - 5, 27 + by, 10, 6, C.SHIRT_HI);
-  // Crisp inner arm-torso seam separation so arms never look fused to chest!
-  if (!pose.armsMode) {
-    c.vline(cx - 6, 28 + by, 6, C.SEAM_CLOTH);
-    c.vline(cx + 5, 28 + by, 6, C.SEAM_CLOTH);
-  }
-  c.hline(cx - 5, 33 + by, 10, C.SHIRT_SHAD);
-
-  if (!isUp) {
-    // Open collar V-neck & wooden buttons
-    c.rect(cx - 2, 26 + by, 4, 2, C.SKIN_BASE);
-    c.px(cx - 2, 26 + by, C.SKIN_SHAD);
-    c.px(cx + 1, 26 + by, C.SKIN_SHAD);
-    c.px(cx - 3, 26 + by, C.COLLAR_TRIM);
-    c.px(cx + 2, 26 + by, C.COLLAR_TRIM);
-    c.px(cx, 29 + by, C.COLLAR_TRIM);
-    c.px(cx, 31 + by, C.COLLAR_TRIM);
-    // Red village cloth draped over left shoulder
-    c.rect(cx - 5, 26 + by, 3, 5, C.SCARF_MID);
-    c.px(cx - 4, 26 + by, C.SCARF_HI);
-    c.px(cx - 4, 28 + by, C.SCARF_HI);
-    c.hline(cx - 5, 30 + by, 3, C.SCARF_DARK);
-  } else {
-    c.rect(cx - 5, 26 + by, 3, 4, C.SCARF_DARK);
-    c.px(cx - 4, 26 + by, C.SCARF_MID);
-    c.vline(cx, 27 + by, 6, C.SHIRT_SHAD);
-  }
-
-  // Green Batik Waist Sash + Swaying Cloth Tail
-  c.rect(cx - 6, 34 + by, 12, 4, C.SASH_BASE);
-  c.hline(cx - 5, 34 + by, 10, C.SASH_HI);
-  c.hline(cx - 6, 37 + by, 12, C.SASH_SHAD);
-  c.px(cx - 4, 35 + by, C.SASH_GOLD);
-  c.px(cx, 36 + by, C.SASH_GOLD);
-  c.px(cx + 3, 35 + by, C.SASH_GOLD);
-
-  const sw = pose.sashSway || 0;
-  c.rect(cx + 2, 36 + by, 3, 3, C.SASH_SHAD);
-  c.px(cx + 3, 36 + by, C.SASH_BASE);
-  c.rect(cx + 2 + sw, 39 + by, 3, 3, C.SASH_BASE);
-  c.px(cx + 3 + sw, 40 + by, C.SASH_GOLD);
-  c.hline(cx + 2 + sw, 41 + by, 3, C.SASH_SHAD);
-
-  // --- 4. NECK & CLEAN YOUTHFUL HEAD (Crisp Jawline, No Heavy Chin Shadow!) ---
-  c.rect(cx - 2, 24 + hby, 4, 2, C.SKIN_SHAD);
-
-  // Rounded head oval
-  c.rect(cx - 6, 15 + hby, 12, 8, isUp ? C.HAIR_BASE : C.SKIN_BASE);
-  c.hline(cx - 5, 23 + hby, 10, isUp ? C.HAIR_DARK : C.SKIN_BASE);
-  c.hline(cx - 3, 24 + hby, 6, isUp ? C.HAIR_DARK : C.SEAM_SKIN); // crisp subtle youthful chin line!
-  // Ears
-  c.rect(cx - 7, 19 + hby, 2, 3, C.SKIN_SHAD);
-  c.px(cx - 7, 19 + hby, C.SKIN_BASE);
-  c.rect(cx + 5, 19 + hby, 2, 3, C.SKIN_SHAD);
-  c.px(cx + 6, 19 + hby, C.SKIN_BASE);
-
-  if (!isUp) {
-    // Bright cheerful youthful face
-    c.rect(cx - 5, 17 + hby, 10, 6, C.SKIN_HI);
-    c.hline(cx - 4, 23 + hby, 8, C.SKIN_BASE);
-
-    // Tousled Indonesian dark hair bangs & side locks
-    c.rect(cx - 6, 15 + hby, 12, 2, C.HAIR_DARK);
-    c.px(cx - 5, 17 + hby, C.HAIR_DARK);
-    c.px(cx - 2, 17 + hby, C.HAIR_BASE);
-    c.px(cx + 1, 17 + hby, C.HAIR_DARK);
-    c.px(cx + 4, 17 + hby, C.HAIR_DARK);
-    c.vline(cx - 6, 16 + hby, 4, C.HAIR_DARK);
-    c.vline(cx + 5, 16 + hby, 4, C.HAIR_DARK);
-    c.px(cx - 4, 16 + hby, C.HAIR_HIGH);
-    c.px(cx + 2, 16 + hby, C.HAIR_HIGH);
-
-    if (pose.blink) {
-      c.hline(cx - 5, 20 + hby, 3, C.EYE_DARK);
-      c.hline(cx + 2, 20 + hby, 3, C.EYE_DARK);
-    } else {
-      c.rect(cx - 5, 19 + hby, 2, 3, C.EYE_DARK);
-      c.px(cx - 4, 19 + hby, C.WHITE);
-      c.px(cx - 5, 21 + hby, C.EYE_IRIS);
-      c.rect(cx + 3, 19 + hby, 2, 3, C.EYE_DARK);
-      c.px(cx + 3, 19 + hby, C.WHITE);
-      c.px(cx + 4, 21 + hby, C.EYE_IRIS);
-      if (pose.determined) {
-        c.px(cx - 4, 18 + hby, C.HAIR_DARK);
-        c.px(cx + 3, 18 + hby, C.HAIR_DARK);
+      if (!lifted) {
+        // Warm ankle peek + cute chunky rounded blue-strap sandal jepit!
+        l.hline(lx + 1, footY, 3, C.SKIN_BASE);
+        l.rect(lx, footY + 1, 5, 2, C.SANDAL_SOLE);
+        l.hline(lx, footY + 2, 5, C.SANDAL_SHAD);
+        if (!isUp) {
+          l.px(lx + 2, footY, C.SANDAL_BLUE);
+          l.px(lx + 1, footY + 1, C.SANDAL_BLUE);
+          l.px(lx + 3, footY + 1, C.SANDAL_BLUE);
+        } else {
+          l.hline(lx, footY + 2, 5, C.SANDAL_BLUE_DK);
+        }
+      } else {
+        l.hline(lx + 1, footY - 1, 3, C.SKIN_SHAD);
+        l.rect(lx, footY, 5, 2, C.SANDAL_BLUE);
+        l.hline(lx + 1, footY + 1, 3, C.SANDAL_BLUE_DK);
       }
-    }
-    // Rosy cheeks + gentle friendly smile
-    c.px(cx - 5, 22 + hby, C.BLUSH);
-    c.px(cx + 4, 22 + hby, C.BLUSH);
-    c.hline(cx - 1, 22 + hby, 2, C.SKIN_SHAD);
-  } else {
-    c.rect(cx - 6, 15 + hby, 12, 8, C.HAIR_BASE);
-    c.hline(cx - 5, 16 + hby, 10, C.HAIR_HIGH);
-    c.rect(cx - 6, 21 + hby, 12, 3, C.HAIR_DARK);
-    c.px(cx - 4, 24 + hby, C.HAIR_DARK);
-    c.px(cx, 24 + hby, C.HAIR_DARK);
-    c.px(cx + 3, 24 + hby, C.HAIR_DARK);
+    }, C.OUT);
+  };
+
+  drawLeg(-1, 45 + (p.lLegY || 0), Boolean(p.lFootLift));
+  drawLeg(1, 45 + (p.rLegY || 0), Boolean(p.rFootLift));
+
+  // --- 2. CHIBI ARMS (Sloped Shoulders! Back-layer or Front-layer on Strike!) ---
+  const drawFrontBackArm = (side, ay, mode) => {
+    c.layer((l) => {
+      if (mode === 'raise') {
+        // Raised cleanly outward beside ears for dynamic hoe windup!
+        const ax = side < 0 ? cx - 12 : cx + 9;
+        const top = 26 + by;
+        l.rect(ax, top + 4, 3, 5, C.SHIRT_BASE);
+        l.px(side < 0 ? ax + 3 : ax - 1, top + 7, C.SHIRT_BASE);
+        l.px(side < 0 ? ax + 3 : ax - 1, top + 8, C.SHIRT_SHAD);
+        l.vline(side < 0 ? ax : ax + 2, top + 4, 5, side < 0 ? C.SHIRT_HI : C.SHIRT_SHAD);
+        // Cute rounded raised hand
+        l.rect(ax, top + 1, 3, 3, C.SKIN_BASE);
+        l.px(ax + 1, top, C.SKIN_HI);
+        l.px(ax + 1, top + 1, C.SKIN_HI);
+        return;
+      }
+      if (mode === 'strike') {
+        const ax = side < 0 ? cx - 9 : cx + 6;
+        const top = 33 + by;
+        l.rect(ax, top + 1, 3, 3, C.SHIRT_BASE);
+        l.px(side < 0 ? ax + 1 : ax, top, C.SHIRT_HI);
+        // Forearms & hands thrust cleanly together in front of waist!
+        const hx = side < 0 ? cx - 5 : cx + 2;
+        l.rect(hx, top + 3, 3, 3, C.SKIN_BASE);
+        l.px(hx + 1, top + 3, C.SKIN_HI);
+        return;
+      }
+      // Cute naturally sloped chibi sleeve + rounded 3x3 hand (like reference worker/policeman!)
+      const ax = side < 0 ? cx - 10 : cx + 7;
+      const top = 30 + by + ay;
+      // Sloped outer shoulder corner (inner 2px higher than outer 1px!)
+      if (side < 0) {
+        l.hline(ax + 1, top, 2, C.SHIRT_HI);
+        l.rect(ax, top + 1, 3, 3, C.SHIRT_BASE);
+        l.vline(ax, top + 1, 3, C.SHIRT_HI);
+      } else {
+        l.hline(ax, top, 2, C.SHIRT_BASE);
+        l.rect(ax, top + 1, 3, 3, C.SHIRT_BASE);
+        l.vline(ax + 2, top + 1, 3, C.SHIRT_SHAD);
+      }
+      l.hline(ax, top + 3, 3, C.SHIRT_SHAD);
+      // Cute rounded chibi hand
+      l.rect(ax, top + 4, 3, 3, C.SKIN_BASE);
+      l.px(ax + 1, top + 4, C.SKIN_HI);
+      l.px(ax + (side < 0 ? 0 : 2), top + 6, C.SKIN_SHAD);
+    }, C.OUT);
+  };
+
+  const armsInFront = (!isUp && p.armsMode === 'strike');
+  if (!armsInFront) {
+    drawFrontBackArm(-1, p.lArmY || 0, p.armsMode);
+    drawFrontBackArm(1, p.rArmY || 0, p.armsMode);
   }
 
-  // --- 5. WOVEN BAMBOO CAPING ---
-  drawCaping(c, cx, 4 + hby, pose.hatTilt || 0);
+  // --- 3. COMPACT CHIBI TORSO (Cream Baju Koko + Red Cloth + Emerald Batik Sash!) ---
+  c.layer((l) => {
+    const ty = 29 + by;
+    // Gently tapered chibi torso (sloped shoulders -> neat waist)
+    l.spanRows(ty, [
+      [cx - 5, cx + 4], // ty + 0 (collar/shoulder)
+      [cx - 6, cx + 5], // ty + 1
+      [cx - 7, cx + 6], // ty + 2
+      [cx - 7, cx + 6], // ty + 3
+      [cx - 7, cx + 6], // ty + 4
+      [cx - 7, cx + 6], // ty + 5
+      [cx - 7, cx + 6], // ty + 6 (sash top)
+      [cx - 7, cx + 6], // ty + 7 (sash mid)
+      [cx - 7, cx + 6], // ty + 8 (sash bot)
+    ], (x, _y, r) => {
+      if (r >= 6) {
+        if (r === 6) return C.SASH_HI;
+        if (r === 8) return C.SASH_SHAD;
+        return C.SASH_BASE;
+      }
+      if (r === 5) return C.SHIRT_SHAD;
+      if (x >= cx + 5) return C.SHIRT_SHAD;
+      if (x <= cx + 1) return C.SHIRT_HI;
+      return C.SHIRT_BASE;
+    });
 
-  c.outline(C.OUT);
-  return c.withGroundShadow(cx, 48, 8, 2.5);
+    if (!isUp) {
+      // Crisp tiny V-neck collar & 2 baju koko buttons
+      l.rect(cx - 2, ty, 4, 2, C.SKIN_BASE);
+      l.px(cx - 1, ty, C.SKIN_HI);
+      l.px(cx - 2, ty + 1, C.COLLAR);
+      l.px(cx + 1, ty + 1, C.COLLAR);
+      l.px(cx, ty + 2, C.COLLAR);
+      l.px(cx, ty + 4, C.COLLAR);
+      // Red village cloth draped neatly over left shoulder
+      l.rect(cx - 6, ty + 1, 3, 5, C.SCARF_BASE);
+      l.vline(cx - 6, ty + 1, 4, C.SCARF_HI);
+      l.hline(cx - 6, ty + 5, 3, C.SCARF_SHAD);
+    } else {
+      l.rect(cx - 6, ty + 1, 3, 4, C.SCARF_SHAD);
+      l.vline(cx - 5, ty + 1, 3, C.SCARF_BASE);
+      l.hline(cx - 5, ty + 3, 10, C.SHIRT_SHAD);
+    }
+
+    // Gold batik dots along emerald waist sash
+    l.px(cx - 4, ty + 7, C.SASH_GOLD);
+    l.px(cx, ty + 7, C.SASH_GOLD);
+    l.px(cx + 4, ty + 7, C.SASH_GOLD);
+  }, C.OUT);
+
+  // Cute swaying green batik sash tail on hip
+  const sw = p.sashSway || 0;
+  const tailX = isUp ? (cx - 6 + sw) : (cx + 3 + sw);
+  c.layer((l) => {
+    const sy = 37 + by;
+    l.rect(tailX, sy, 3, 3, C.SASH_BASE);
+    l.px(tailX, sy, C.SASH_HI);
+    l.px(tailX + 1, sy + 1, C.SASH_GOLD);
+    l.hline(tailX, sy + 2, 3, C.SASH_SHAD);
+  }, C.OUT);
+
+  if (armsInFront) {
+    drawFrontBackArm(-1, 0, 'strike');
+    drawFrontBackArm(1, 0, 'strike');
+  }
+
+  // --- 4. BIG ADORABLE ROUNDED CHIBI HEAD (Smooth Tapered Chin + Cute Protruding Ears!) ---
+  c.layer((l) => {
+    const hy = 16 + hby;
+
+    // Cute protruding rounded ears on both sides (EXACT reference signature!)
+    l.spanRows(hy + 5, [
+      [cx - 11, cx - 10],
+      [cx - 11, cx - 10],
+      [cx - 11, cx - 10],
+      [cx - 10, cx - 10],
+    ], (x, _y, r) => (r === 0 ? C.SKIN_HI : (r >= 2 && x === cx - 10 ? C.SKIN_SHAD : C.SKIN_BASE)));
+    l.spanRows(hy + 5, [
+      [cx + 9, cx + 10],
+      [cx + 9, cx + 10],
+      [cx + 9, cx + 10],
+      [cx + 9, cx + 9],
+    ], (x, _y, r) => (r === 0 ? C.SKIN_HI : (r >= 2 && x === cx + 9 ? C.SKIN_SHAD : C.SKIN_BASE)));
+
+    // Smooth Softly Rounded Chibi Head with Genuine Tapered Chin (ZERO square bottom corners!)
+    const headSpans = [
+      [cx - 8, cx + 7], // hy + 0 (under hat brim)
+      [cx - 9, cx + 8], // hy + 1
+      [cx - 9, cx + 8], // hy + 2
+      [cx - 9, cx + 8], // hy + 3
+      [cx - 9, cx + 8], // hy + 4
+      [cx - 9, cx + 8], // hy + 5
+      [cx - 9, cx + 8], // hy + 6
+      [cx - 9, cx + 8], // hy + 7
+      [cx - 9, cx + 8], // hy + 8 (full cute round cheeks)
+      [cx - 8, cx + 7], // hy + 9 (gentle curve inward!)
+      [cx - 7, cx + 6], // hy + 10 (soft jawline curve!)
+      [cx - 5, cx + 4], // hy + 11 (adorable rounded chibi chin!)
+      [cx - 3, cx + 2], // hy + 12 (chin tip)
+    ];
+
+    l.spanRows(hy, headSpans, (x, _y, r) => {
+      if (isUp) {
+        if (r === 12) return C.SKIN_SHAD;
+        if (r >= 10) return C.HAIR_SHAD;
+        if (r === 2 && x >= cx - 5 && x <= cx + 4) return C.HAIR_HI;
+        if (r === 3 && x >= cx - 3 && x <= cx + 2) return C.HAIR_HI;
+        return C.HAIR_BASE;
+      }
+      // Clean flat sunlit face with subtle bottom chin contour shade
+      if (r >= 11) return C.SKIN_SHAD;
+      if (r >= 3 && r <= 8 && x >= cx - 7 && x <= cx + 5) return C.SKIN_HI;
+      return C.SKIN_BASE;
+    });
+
+    if (!isUp) {
+      // Smooth dark Indonesian hair framing forehead & temples
+      l.rect(cx - 8, hy, 16, 2, C.HAIR_BASE);
+      l.hline(cx - 6, hy + 1, 10, C.HAIR_HI);
+      l.rect(cx - 9, hy + 1, 2, 5, C.HAIR_BASE);
+      l.rect(cx + 7, hy + 1, 2, 5, C.HAIR_BASE);
+      // Cute center hair bang tuft curving neatly onto forehead!
+      l.rect(cx - 2, hy + 2, 4, 1, C.HAIR_BASE);
+      l.px(cx - 1, hy + 3, C.HAIR_BASE);
+      l.px(cx, hy + 3, C.HAIR_SHAD);
+
+      // Iconic Reference Chibi Eyebrows (clean 1px skin gap above eyes!) + Crisp 3x3 Eyes!
+      if (p.blink) {
+        l.hline(cx - 7, hy + 6, 3, C.EYE);
+        l.hline(cx + 4, hy + 6, 3, C.EYE);
+        l.hline(cx - 7, hy + 3, 3, C.HAIR_BASE);
+        l.hline(cx + 4, hy + 3, 3, C.HAIR_BASE);
+      } else {
+        if (p.determined) {
+          l.hline(cx - 7, hy + 3, 2, C.HAIR_SHAD); l.px(cx - 5, hy + 4, C.HAIR_SHAD);
+          l.hline(cx + 5, hy + 3, 2, C.HAIR_SHAD); l.px(cx + 4, hy + 4, C.HAIR_SHAD);
+        } else {
+          l.hline(cx - 7, hy + 3, 3, C.HAIR_BASE);
+          l.hline(cx + 4, hy + 3, 3, C.HAIR_BASE);
+        }
+        // Left & right crisp 3x3 eyes with bright upper-left white sparkle!
+        l.rect(cx - 7, hy + 5, 3, 3, C.EYE);
+        l.px(cx - 7, hy + 5, C.WHITE);
+        l.rect(cx + 4, hy + 5, 3, 3, C.EYE);
+        l.px(cx + 4, hy + 5, C.WHITE);
+      }
+
+      // Soft warm rosy cheek blushes directly beneath outer eye edges
+      l.hline(cx - 8, hy + 8, 2, C.BLUSH);
+      l.hline(cx + 6, hy + 8, 2, C.BLUSH);
+
+      // Clean cute minimal warm chibi mouth (EXACT reference simplicity!)
+      l.hline(cx - 1, hy + 10, 2, C.MOUTH);
+    }
+  }, C.OUT);
+
+  // --- 5. WIDE CLEAN WOVEN BAMBOO CAPING ---
+  drawChibiCaping(c, cx, 6 + hby, p.hatTilt || 0);
+
+  return c.withGroundShadow(cx, 48, 9 + wide, 2.4);
 }
 
 // ============================================================================
-// Side View Character Renderer (Angled Bent-Knee Stride & Organic Swing!)
+// Side View Crisp Chibi Renderer (Soft Rounded Side Head + Tapered Chin!)
 // ============================================================================
-function renderSide(isLeft, pose) {
+function renderSide(isLeft, p) {
   const sc = new PixelCanvas(FW, FH);
-  const cx = 21;
-  const by = pose.bob || 0;
-  const hby = pose.headBob !== undefined ? pose.headBob : by;
-  const lean = pose.leanX || 0;
+  const cx = 22;
+  const by = p.bob || 0;
+  const hby = p.headBob !== undefined ? p.headBob : by;
+  const lean = p.leanX || 0;
 
-  // Helper to draw a dynamic angled side leg (thigh -> bent knee -> shin -> sandal jepit!)
-  const drawAngledLeg = (thighX, footX, lift, isBack) => {
-    const baseCol = isBack ? C.PANTS_SHAD : C.PANTS_BASE;
-    const hiCol = isBack ? C.PANTS_BASE : C.PANTS_HI;
-    const skinCol = isBack ? C.SKIN_SHAD : C.SKIN_BASE;
-    const soleCol = isBack ? C.SANDAL_SHAD : C.SANDAL_SOLE;
-    const strapCol = isBack ? C.SANDAL_STRAP_DK : C.SANDAL_STRAP;
-    const midX = Math.round((thighX + footX) / 2);
-    const liftY = lift ? -2 : 0;
+  // --- 1. FAR/BACK CHIBI ARM ---
+  if (!p.armsMode) {
+    const bax = cx + 2 + lean + (p.backArmX || 0);
+    const bay = 30 + by + (p.backArmY || 0);
+    sc.layer((l) => {
+      l.rect(bax, bay, 3, 4, C.SHIRT_SHAD);
+      l.rect(bax, bay + 4, 3, 3, C.SKIN_SHAD);
+    }, C.OUT);
+  }
 
-    // Upper thigh (y = 37..40)
-    sc.rect(thighX, 37 + by, 5, 4, baseCol);
-    sc.vline(thighX + 3, 37 + by, 3, hiCol);
-    // Lower shin/knee angled toward footX (y = 40..44)
-    sc.rect(midX, 40 + by, 5, 3 + Math.min(0, liftY + 1), baseCol);
-    sc.vline(midX + 3, 40 + by, 2, hiCol);
-    // Rolled cuff at ankle
-    sc.hline(footX, 43 + by + liftY, 5, hiCol);
-    // Bare ankle + foot + sandal jepit
-    sc.rect(footX + 1, 44 + by + liftY, 4, 2, skinCol);
-    if (!isBack) sc.px(footX + 3, 44 + by + liftY, C.SKIN_HI);
-    sc.rect(footX + 1, 46 + by + liftY, 6, 1, soleCol);
-    sc.px(footX + 4, 45 + by + liftY, strapCol);
-    sc.px(footX + 5, 45 + by + liftY, strapCol);
+  // --- 2. BACK & FRONT CHIBI LEGS + SANDAL JEPIT ---
+  const drawSideLeg = (legX, footLift, isBack) => {
+    const pCol = isBack ? C.PANTS_SHAD : C.PANTS_BASE;
+    const pHi = isBack ? C.PANTS_BASE : C.PANTS_HI;
+    const kCol = isBack ? C.SKIN_SHAD : C.SKIN_BASE;
+    const sole = isBack ? C.SANDAL_SHAD : C.SANDAL_SOLE;
+    const strap = isBack ? C.SANDAL_BLUE_DK : C.SANDAL_BLUE;
+    const fy = 45 - (footLift ? 2 : 0);
+    const legTop = 37 + by;
+    const legH = Math.max(4, fy - legTop);
+
+    sc.layer((l) => {
+      l.rect(legX, legTop, 5, legH, pCol);
+      l.vline(legX + 3, legTop, legH, pHi);
+      l.hline(legX, legTop + legH - 1, 5, C.PANTS_SHAD);
+      l.rect(legX + 1, fy, 4, 1, kCol);
+      l.rect(legX, fy + 1, 6, 2, sole);
+      l.hline(legX, fy + 2, 6, C.SANDAL_BLUE_DK);
+      l.px(legX + 3, fy, strap);
+      l.px(legX + 4, fy + 1, strap);
+    }, C.OUT);
   };
 
-  // --- 1. BACK ARM (Swinging freely on far side!) ---
-  if (!pose.armsMode) {
-    const bax = cx + 2 + lean + (pose.backArmX || 0);
-    const bay = 28 + by + (pose.backArmY || 0);
-    sc.rect(bax, bay, 4, 4, C.SHIRT_SHAD);
-    sc.rect(bax + 1, bay + 4, 3, 4, C.SKIN_SHAD);
-  }
+  drawSideLeg(cx - 2 + (p.backLegX || 0), Boolean(p.backFootLift), true);
+  drawSideLeg(cx - 2 + (p.frontLegX || 0), Boolean(p.frontFootLift), false);
 
-  // --- 2. BACK & FRONT ANGLED LEGS ---
-  drawAngledLeg(cx - 2 + Math.round((pose.backLegX || 0) * 0.45), cx - 2 + (pose.backLegX || 0), pose.backFootLift, true);
-  drawAngledLeg(cx - 2 + Math.round((pose.frontLegX || 0) * 0.45), cx - 2 + (pose.frontLegX || 0), pose.frontFootLift, false);
+  // --- 3. TRAILING GREEN BATIK SASH TAIL ---
+  const sw = p.sashSway || 0;
+  sc.layer((l) => {
+    const tx = cx - 7 + lean + sw;
+    const sy = 36 + by;
+    l.rect(tx, sy, 3, 4, C.SASH_BASE);
+    l.vline(tx, sy, 3, C.SASH_SHAD);
+    l.px(tx + 1, sy + 2, C.SASH_GOLD);
+  }, C.OUT);
 
-  // --- 3. TORSO (Rounded 3/4 Profile Shirt, Red Cloth, Batik Sash + Tail) ---
-  const tx = cx - 5 + lean;
-  sc.hline(tx + 1, 26 + by, 9, C.SHIRT_BASE);
-  sc.rect(tx, 27 + by, 11, 8, C.SHIRT_BASE);
-  sc.rect(tx + 2, 27 + by, 8, 6, C.SHIRT_HI);
-  sc.vline(tx, 27 + by, 7, C.SHIRT_SHAD);
-  // Red shoulder cloth
-  sc.rect(tx + 1, 26 + by, 4, 4, C.SCARF_MID);
-  sc.px(tx + 2, 26 + by, C.SCARF_HI);
-  sc.hline(tx + 1, 29 + by, 4, C.SCARF_DARK);
+  // --- 4. COMPACT CHIBI SIDE TORSO (Sloped Shoulders + Red Cloth + Batik Belt!) ---
+  sc.layer((l) => {
+    const tx = cx - 5 + lean;
+    const ty = 29 + by;
+    l.spanRows(ty, [
+      [tx + 1, tx + 9],  // ty + 0 (sloped collar)
+      [tx,     tx + 10], // ty + 1
+      [tx,     tx + 10], // ty + 2
+      [tx,     tx + 10], // ty + 3
+      [tx,     tx + 10], // ty + 4
+      [tx,     tx + 10], // ty + 5
+      [tx,     tx + 10], // ty + 6 (sash)
+      [tx,     tx + 10], // ty + 7 (sash)
+      [tx,     tx + 10], // ty + 8 (sash)
+    ], (x, _y, r) => {
+      if (r >= 6) return r === 6 ? C.SASH_HI : (r === 8 ? C.SASH_SHAD : C.SASH_BASE);
+      if (r === 5 || x === tx) return C.SHIRT_SHAD;
+      if (x >= tx + 3) return C.SHIRT_HI;
+      return C.SHIRT_BASE;
+    });
+    // Button dots on front edge
+    l.px(tx + 9, ty + 2, C.COLLAR);
+    l.px(tx + 9, ty + 4, C.COLLAR);
+    // Red village cloth draped cleanly across front upper collar/chest (no split!)
+    l.rect(tx + 5, ty + 1, 4, 3, C.SCARF_BASE);
+    l.hline(tx + 6, ty + 1, 3, C.SCARF_HI);
+    l.hline(tx + 5, ty + 3, 4, C.SCARF_SHAD);
+    // Gold batik dots
+    l.px(tx + 3, ty + 7, C.SASH_GOLD);
+    l.px(tx + 8, ty + 7, C.SASH_GOLD);
+  }, C.OUT);
 
-  // Green batik sash + dynamic trailing tail
-  sc.rect(tx, 34 + by, 11, 4, C.SASH_BASE);
-  sc.hline(tx + 1, 34 + by, 9, C.SASH_HI);
-  sc.hline(tx, 37 + by, 11, C.SASH_SHAD);
-  sc.px(tx + 4, 35 + by, C.SASH_GOLD);
-  sc.px(tx + 8, 36 + by, C.SASH_GOLD);
-  const sw = pose.sashSway || 0;
-  sc.rect(tx - 1 + sw, 37 + by, 3, 5, C.SASH_SHAD);
-  sc.px(tx + sw, 38 + by, C.SASH_BASE);
-  sc.px(tx + sw, 40 + by, C.SASH_GOLD);
+  // --- 5. BIG ADORABLE ROUNDED CHIBI SIDE HEAD (Tapered Chin + Curved Back Hair!) ---
+  sc.layer((l) => {
+    const hx = cx - 8 + lean;
+    const hy = 16 + hby;
 
-  // --- 4. HEAD (Clean Youthful Side Profile, No Neck-Gap Artifact!) ---
-  const hx = cx - 5 + lean;
-  sc.rect(cx - 2 + lean, 24 + hby, 5, 3, C.SKIN_SHAD); // solid continuous neck into collar
-  sc.rect(hx, 15 + hby, 11, 8, C.SKIN_BASE);
-  sc.rect(hx + 4, 17 + hby, 7, 6, C.SKIN_HI);
-  sc.hline(hx + 2, 23 + hby, 8, C.SKIN_BASE);
-  sc.hline(hx + 3, 24 + hby, 6, C.SEAM_SKIN);
-  // Nose tip & cheerful cheek
-  sc.px(hx + 11, 20 + hby, C.SKIN_HI);
-  sc.px(hx + 10, 22 + hby, C.SKIN_BASE);
+    const sideHeadSpans = [
+      [hx + 1, hx + 14], // hy + 0 (under hat)
+      [hx,     hx + 15], // hy + 1
+      [hx,     hx + 15], // hy + 2
+      [hx,     hx + 15], // hy + 3
+      [hx,     hx + 15], // hy + 4
+      [hx,     hx + 15], // hy + 5
+      [hx,     hx + 15], // hy + 6
+      [hx,     hx + 15], // hy + 7
+      [hx,     hx + 15], // hy + 8 (soft cute cheek)
+      [hx + 1, hx + 14], // hy + 9 (gentle chin & nape curve!)
+      [hx + 2, hx + 13], // hy + 10 (rounded chibi jaw!)
+      [hx + 4, hx + 12], // hy + 11 (soft chin!)
+      [hx + 6, hx + 10], // hy + 12
+    ];
 
-  // Tousled dark back hair + side bangs + ear
-  sc.rect(hx - 1, 15 + hby, 6, 8, C.HAIR_DARK);
-  sc.rect(hx, 15 + hby, 10, 2, C.HAIR_DARK);
-  sc.rect(hx, 16 + hby, 4, 5, C.HAIR_BASE);
-  sc.px(hx + 1, 17 + hby, C.HAIR_HIGH);
-  sc.px(hx - 1, 23 + hby, C.HAIR_DARK);
-  sc.px(hx + 8, 17 + hby, C.HAIR_DARK);
-  sc.rect(hx + 3, 19 + hby, 2, 3, C.SKIN_BASE);
-  sc.px(hx + 3, 20 + hby, C.SKIN_SHAD);
+    l.spanRows(hy, sideHeadSpans, (x, _y, r) => {
+      if (r >= 11) return C.SKIN_SHAD;
+      if (r >= 3 && r <= 8 && x >= hx + 6 && x <= hx + 14) return C.SKIN_HI;
+      return C.SKIN_BASE;
+    });
 
-  if (pose.blink) {
-    sc.hline(hx + 7, 20 + hby, 3, C.EYE_DARK);
-  } else {
-    sc.rect(hx + 8, 19 + hby, 2, 3, C.EYE_DARK);
-    sc.px(hx + 9, 19 + hby, C.WHITE);
-    sc.px(hx + 8, 21 + hby, C.EYE_IRIS);
-    if (pose.determined) sc.px(hx + 8, 18 + hby, C.HAIR_DARK);
-  }
-  sc.px(hx + 7, 22 + hby, C.BLUSH);
+    // Smooth curved dark-brown hair (back dome + neat forehead fringe, respects tapered nape!)
+    l.spanRows(hy, [
+      [hx + 1, hx + 13], // hy + 0
+      [hx,     hx + 14], // hy + 1
+      [hx,     hx + 8],  // hy + 2
+      [hx,     hx + 7],  // hy + 3
+      [hx,     hx + 7],  // hy + 4
+      [hx,     hx + 5],  // hy + 5 (carved cleanly around ear)
+      [hx,     hx + 5],  // hy + 6
+      [hx,     hx + 5],  // hy + 7
+      [hx,     hx + 6],  // hy + 8
+      [hx + 1, hx + 6],  // hy + 9
+      [hx + 2, hx + 5],  // hy + 10
+    ], (x, _y, r) => {
+      if (r >= 9) return C.HAIR_SHAD;
+      if (r === 1 && x >= hx + 3 && x <= hx + 10) return C.HAIR_HI;
+      return C.HAIR_BASE;
+    });
+    // Cute tiny front bang lock
+    l.hline(hx + 11, hy + 1, 2, C.HAIR_BASE);
 
-  // --- 5. FRONT ARM (Crisp Fabric Seams on Both Sides for Organic Depth!) ---
-  if (pose.armsMode === 'raise') {
-    const ax = cx - 4 + lean;
-    const ay = 16 + by;
-    sc.rect(ax, ay + 4, 4, 5, C.SHIRT_HI);
-    sc.vline(ax - 1, ay + 4, 5, C.SEAM_CLOTH);
-    sc.vline(ax + 4, ay + 4, 5, C.SEAM_CLOTH);
-    sc.rect(ax, ay, 4, 4, C.SKIN_BASE);
-    sc.px(ax + 1, ay + 1, C.SKIN_HI);
-  } else if (pose.armsMode === 'strike') {
-    const ax = cx + 2 + lean;
-    const ay = 27 + by;
-    sc.rect(ax, ay, 6, 4, C.SHIRT_HI);
-    sc.hline(ax, ay + 3, 6, C.SEAM_CLOTH);
-    sc.rect(ax + 6, ay + 2, 4, 4, C.SKIN_BASE);
-    sc.px(ax + 7, ay + 3, C.SKIN_HI);
-  } else {
-    const ax = cx - 1 + lean + (pose.frontArmX || 0);
-    const ay = 27 + by + (pose.frontArmY || 0);
-    // Gentle angled elbow shift for swinging arm
-    const handShift = Math.round((pose.frontArmX || 0) * 0.4);
-    sc.vline(ax - 1, ay + 1, 4, C.SEAM_CLOTH);
-    sc.rect(ax, ay, 4, 4, C.SHIRT_HI);
-    sc.vline(ax + 4, ay + 1, 3, C.SEAM_CLOTH);
-    sc.hline(ax, ay + 4, 4, C.SHIRT_DEEP);
-    sc.rect(ax + handShift, ay + 5, 4, 2, C.SKIN_BASE);
-    sc.px(ax + handShift + 2, ay + 5, C.SKIN_HI);
-    sc.rect(ax + handShift + 1, ay + 7, 3, 2, C.SKIN_BASE);
-    sc.px(ax + handShift + 1, ay + 8, C.SKIN_SHAD);
-  }
+    // Cute rounded ear nestled cleanly in hair side
+    l.rect(hx + 5, hy + 5, 3, 4, C.SKIN_BASE);
+    l.px(hx + 6, hy + 5, C.SKIN_HI);
+    l.px(hx + 6, hy + 7, C.SKIN_SHAD);
 
-  // --- 6. WOVEN BAMBOO CAPING ---
-  drawCaping(sc, cx + lean, 4 + hby, pose.hatTilt || 0);
+    // Iconic Reference Chibi Side Eye (clean 1px brow gap!) + Blush + Smile
+    if (p.blink) {
+      l.hline(hx + 11, hy + 6, 3, C.EYE);
+      l.hline(hx + 11, hy + 3, 3, C.HAIR_BASE);
+    } else {
+      if (p.determined) {
+        l.px(hx + 11, hy + 3, C.HAIR_SHAD);
+        l.hline(hx + 12, hy + 4, 2, C.HAIR_SHAD);
+      } else {
+        l.hline(hx + 11, hy + 3, 3, C.HAIR_BASE);
+      }
+      l.rect(hx + 11, hy + 5, 3, 3, C.EYE);
+      l.px(hx + 11, hy + 5, C.WHITE);
+    }
+    l.hline(hx + 10, hy + 8, 2, C.BLUSH);
+    l.hline(hx + 12, hy + 10, 2, C.MOUTH);
+  }, C.OUT);
 
-  sc.outline(C.OUT);
+  // --- 6. FRONT CHIBI ARM (Sloped Sleeve + Rounded Hand, Cleanly Below Collar!) ---
+  sc.layer((l) => {
+    if (p.armsMode === 'raise') {
+      const ax = cx - 4 + lean;
+      const ay = 25 + by;
+      l.rect(ax, ay + 4, 3, 5, C.SHIRT_HI);
+      l.vline(ax, ay + 4, 5, C.SHIRT_SHAD);
+      l.rect(ax, ay + 1, 3, 3, C.SKIN_BASE);
+      l.px(ax + 1, ay, C.SKIN_HI);
+    } else if (p.armsMode === 'strike') {
+      const ax = cx + 1 + lean;
+      const ay = 31 + by;
+      l.rect(ax, ay, 5, 4, C.SHIRT_HI);
+      l.hline(ax, ay + 3, 5, C.SHIRT_SHAD);
+      l.rect(ax + 5, ay + 2, 3, 3, C.SKIN_BASE);
+      l.px(ax + 6, ay + 2, C.SKIN_HI);
+    } else {
+      const ax = cx - 2 + lean + (p.frontArmX || 0);
+      const ay = 31 + by + (p.frontArmY || 0);
+      const handShift = Math.round((p.frontArmX || 0) * 0.35);
+      l.hline(ax + 1, ay, 2, C.SHIRT_HI);
+      l.rect(ax, ay + 1, 4, 3, C.SHIRT_HI);
+      l.vline(ax, ay + 1, 3, C.SHIRT_SHAD);
+      l.hline(ax, ay + 3, 4, C.SHIRT_SHAD);
+      l.rect(ax + handShift, ay + 4, 3, 3, C.SKIN_BASE);
+      l.px(ax + handShift + 1, ay + 4, C.SKIN_HI);
+      l.px(ax + handShift, ay + 6, C.SKIN_SHAD);
+    }
+  }, C.OUT);
+
+  // --- 7. WIDE CLEAN WOVEN BAMBOO CAPING ---
+  drawChibiCaping(sc, cx + lean, 6 + hby, p.hatTilt || 0);
+
   const finalC = new PixelCanvas(FW, FH);
   finalC.blit(sc, 0, 0, isLeft);
-  return finalC.withGroundShadow(cx, 48, 8, 2.5);
+  return finalC.withGroundShadow(cx, 48, 9, 2.4);
 }
 
 // ============================================================================
-// Generate All Animations: 4-Frame Idle, 6-Frame Walk, 3-Frame Hoe!
+// Generate All 52 Frames: 4-Frame Idle, 6-Frame Walk, 3-Frame Hoe!
 // ============================================================================
 function generateAllPemudaSprites() {
   const dirs = ['down', 'left', 'right', 'up'];
@@ -627,38 +814,38 @@ function generateAllPemudaSprites() {
   const idlePoses = [
     { bob: 0, headBob: 0, sashSway: 0, blink: false },
     { bob: 0, headBob: 1, lArmY: 1, rArmY: 1, frontArmY: 1, backArmY: 1, sashSway: 0, blink: false },
-    { bob: 0, headBob: 0, sashSway: 0, blink: true },
-    { bob: 0, headBob: 0, sashSway: 1, blink: false },
+    { bob: 0, headBob: 0, sashSway: 1, blink: true },
+    { bob: 0, headBob: 0, sashSway: 1, hatTilt: 0.5, blink: false },
   ];
 
   const walkFrontBackPoses = [
-    { bob: 0,  headBob: 0,  lLegY: 1,  rLegY: -1, lFootLift: false, rFootLift: false, lArmY: -1, rArmY: 1,  sashSway: -1 },
-    { bob: -1, headBob: -1, lLegY: 1,  rLegY: -2, lFootLift: false, rFootLift: true,  lArmY: -2, rArmY: 1,  sashSway: -1 },
-    { bob: -1, headBob: 0,  lLegY: 0,  rLegY: -1, lFootLift: false, rFootLift: true,  lArmY: -1, rArmY: 0,  sashSway: 0  },
-    { bob: 0,  headBob: 0,  lLegY: -1, rLegY: 1,  lFootLift: false, rFootLift: false, lArmY: 1,  rArmY: -1, sashSway: 1  },
-    { bob: -1, headBob: -1, lLegY: -2, rLegY: 1,  lFootLift: true,  rFootLift: false, lArmY: 1,  rArmY: -2, sashSway: 1  },
-    { bob: -1, headBob: 0,  lLegY: -1, rLegY: 0,  lFootLift: true,  rFootLift: false, lArmY: 0,  rArmY: -1, sashSway: 0  },
+    { bob: 0,  headBob: 0,  lLegY: 1,  rLegY: -1, lFootLift: false, rFootLift: false, lArmY: -1, rArmY: 1,  sashSway: -1, hatTilt: -0.6 },
+    { bob: -1, headBob: -1, lLegY: 1,  rLegY: -2, lFootLift: false, rFootLift: true,  lArmY: -2, rArmY: 1,  sashSway: -1, hatTilt: -0.8 },
+    { bob: -1, headBob: 0,  lLegY: 0,  rLegY: -1, lFootLift: false, rFootLift: true,  lArmY: -1, rArmY: 0,  sashSway: 0,  hatTilt: 0    },
+    { bob: 0,  headBob: 0,  lLegY: -1, rLegY: 1,  lFootLift: false, rFootLift: false, lArmY: 1,  rArmY: -1, sashSway: 1,  hatTilt: 0.6  },
+    { bob: -1, headBob: -1, lLegY: -2, rLegY: 1,  lFootLift: true,  rFootLift: false, lArmY: 1,  rArmY: -2, sashSway: 1,  hatTilt: 0.8  },
+    { bob: -1, headBob: 0,  lLegY: -1, rLegY: 0,  lFootLift: true,  rFootLift: false, lArmY: 0,  rArmY: -1, sashSway: 0,  hatTilt: 0    },
   ];
 
   const walkSidePoses = [
-    { bob: 0,  headBob: 0,  leanX: 1, backLegX: -4, frontLegX: 4,  backFootLift: false, frontFootLift: false, frontArmX: -3, backArmX: 3,  sashSway: -1 },
-    { bob: -1, headBob: -1, leanX: 1, backLegX: -2, frontLegX: 2,  backFootLift: true,  frontFootLift: false, frontArmX: -2, backArmX: 2,  sashSway: -2 },
-    { bob: -1, headBob: 0,  leanX: 0, backLegX: 0,  frontLegX: 0,  backFootLift: true,  frontFootLift: false, frontArmX: 0,  backArmX: 0,  sashSway: -1 },
-    { bob: 0,  headBob: 0,  leanX: 1, backLegX: 4,  frontLegX: -4, backFootLift: false, frontFootLift: false, frontArmX: 3,  backArmX: -3, sashSway: -1 },
-    { bob: -1, headBob: -1, leanX: 1, backLegX: 2,  frontLegX: -2, backFootLift: false, frontFootLift: true,  frontArmX: 2,  backArmX: -2, sashSway: -2 },
-    { bob: -1, headBob: 0,  leanX: 0, backLegX: 0,  frontLegX: 0,  backFootLift: false, frontFootLift: true,  frontArmX: 0,  backArmX: 0,  sashSway: -1 },
+    { bob: 0,  headBob: 0,  leanX: 1, backLegX: -3, frontLegX: 3,  backFootLift: false, frontFootLift: false, frontArmX: -3, backArmX: 3,  sashSway: -1, hatTilt: 0.6 },
+    { bob: -1, headBob: -1, leanX: 1, backLegX: -2, frontLegX: 2,  backFootLift: true,  frontFootLift: false, frontArmX: -2, backArmX: 2,  sashSway: -2, hatTilt: 0.8 },
+    { bob: -1, headBob: 0,  leanX: 0, backLegX: 0,  frontLegX: 0,  backFootLift: true,  frontFootLift: false, frontArmX: 0,  backArmX: 0,  sashSway: -1, hatTilt: 0   },
+    { bob: 0,  headBob: 0,  leanX: 1, backLegX: 3,  frontLegX: -3, backFootLift: false, frontFootLift: false, frontArmX: 3,  backArmX: -3, sashSway: -1, hatTilt: 0.6 },
+    { bob: -1, headBob: -1, leanX: 1, backLegX: 2,  frontLegX: -2, backFootLift: false, frontFootLift: true,  frontArmX: 2,  backArmX: -2, sashSway: -2, hatTilt: 0.8 },
+    { bob: -1, headBob: 0,  leanX: 0, backLegX: 0,  frontLegX: 0,  backFootLift: false, frontFootLift: true,  frontArmX: 0,  backArmX: 0,  sashSway: -1, hatTilt: 0   },
   ];
 
   const hoeFrontBackPoses = [
-    { bob: -1, headBob: -2, armsMode: 'raise',  stanceWide: 1, sashSway: 1,  determined: true },
-    { bob: 1,  headBob: 2,  armsMode: 'strike', stanceWide: 1, sashSway: -2, determined: true },
-    { bob: 0,  headBob: 0,  lArmY: 1, rArmY: 1, stanceWide: 0, sashSway: -1, determined: false },
+    { bob: -1, headBob: -1, armsMode: 'raise',  stanceWide: 1, sashSway: 1,  hatTilt: 0,    determined: true  },
+    { bob: 1,  headBob: 2,  armsMode: 'strike', stanceWide: 1, sashSway: -2, hatTilt: 0,    determined: true  },
+    { bob: 0,  headBob: 0,  lArmY: 1, rArmY: 1, stanceWide: 0, sashSway: -1, hatTilt: 0,    determined: false },
   ];
 
   const hoeSidePoses = [
-    { bob: -1, headBob: -2, leanX: -2, armsMode: 'raise',  backLegX: -3, frontLegX: 3, sashSway: 1,  hatTilt: -1, determined: true },
-    { bob: 1,  headBob: 2,  leanX: 3,  armsMode: 'strike', backLegX: -4, frontLegX: 5, backFootLift: true, sashSway: -3, hatTilt: 1, determined: true },
-    { bob: 0,  headBob: 1,  leanX: 1,  frontArmX: 2, backArmX: -1, backLegX: -1, frontLegX: 2, sashSway: -1, determined: false },
+    { bob: -1, headBob: -1, leanX: -1, armsMode: 'raise',  backLegX: -2, frontLegX: 2, sashSway: 1,  hatTilt: -1.5, determined: true  },
+    { bob: 1,  headBob: 2,  leanX: 2,  armsMode: 'strike', backLegX: -3, frontLegX: 4, backFootLift: true, sashSway: -2, hatTilt: 1.5, determined: true },
+    { bob: 0,  headBob: 1,  leanX: 1,  frontArmX: 2, backArmX: -1, backLegX: -1, frontLegX: 2, sashSway: -1, hatTilt: 0.5, determined: false },
   ];
 
   const walkSheet = new PixelCanvas(FW * 6, FH * 4);
@@ -690,6 +877,6 @@ function generateAllPemudaSprites() {
   walkSheet.savePNG('sprites/petani/petani_sheet_clean.png');
 }
 
-console.log('Generating Polished Pemuda Desa Pixel Art Sprites (42x52 @ 3x = 126x156)...');
+console.log('Generating Polished Cute Chibi Pemuda Desa Sprites (44x52 @ 3x = 132x156)...');
 generateAllPemudaSprites();
-console.log('Done! Polished Pemuda Desa sprites generated.');
+console.log('Done! Polished Cute Chibi Pemuda Desa sprites generated.');

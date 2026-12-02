@@ -20,6 +20,11 @@ config/icon="res://icon.svg"
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[gui]
+
+theme/custom="res://ui/kampung_theme.tres"
+theme/custom_font="res://fonts/kampung_pixel.ttf"
+
 [input]
 
 interact={

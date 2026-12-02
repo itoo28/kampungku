@@ -35,15 +35,21 @@
 [ext_resource type="Texture2D" uid="uid://xh77yih8o618" path="res://sprites/bangunan/rumah_biru.png" id="35_rumah_biru"]
 [ext_resource type="Texture2D" uid="uid://bwybainrkn85y" path="res://sprites/bangunan/rumah_joglo.png" id="36_rumah_joglo"]
 [ext_resource type="Texture2D" uid="uid://mrhdemh24qla" path="res://sprites/bangunan/rumah_hijau.png" id="37_rumah_hijau"]
+[ext_resource type="Script" uid="uid://ban5qknkah02j" path="res://sfx_manager.gd" id="38_sfx_script"]
+[ext_resource type="Script" uid="uid://plktw8dl0n36" path="res://inventory_data.gd" id="39_inv_script"]
+[ext_resource type="Script" uid="uid://bdpxy21vji2hr" path="res://loadout_ui.gd" id="40_loadout_ui"]
+[ext_resource type="Script" uid="uid://b0qj3svcgxa1f" path="res://building_door.gd" id="41_door_script"]
+[ext_resource type="Script" uid="uid://2a6ndj6mf02v" path="res://interior_manager.gd" id="42_interior_mgr"]
+[ext_resource type="Texture2D" uid="uid://c0nklyrpb07yd" path="res://sprites/interior/indomaret_door_open.png" id="43_indo_door_open"]
+[ext_resource type="Script" path="res://village_atmosphere.gd" id="44_village_atmo"]
+[ext_resource type="Texture2D" path="res://sprites/interior/alfamart_door_open.png" id="45_alfa_door_open"]
+[ext_resource type="Texture2D" path="res://sprites/interior/rumah_mc_door_open.png" id="46_rumah_door_open"]
+[ext_resource type="Texture2D" path="res://sprites/interior/papan_rumah_mc.png" id="47_papan_rumah_mc"]
+[ext_resource type="Script" path="res://time_weather_manager.gd" id="48_time_weather_mgr"]
+[ext_resource type="Script" path="res://time_weather_hud.gd" id="49_time_weather_hud"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_tebing"]
 size = Vector2(1024, 32)
-
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_bakso"]
-size = Vector2(268, 112)
-
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_joglo"]
-size = Vector2(284, 116)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_sawah"]
 size = Vector2(212, 148)
@@ -54,14 +60,26 @@ size = Vector2(48, 24)
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_indomaret"]
 size = Vector2(284, 116)
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_indomaret_door"]
+size = Vector2(108, 74)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_rumah_mc_door"]
+size = Vector2(114, 70)
+
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_warung"]
 size = Vector2(252, 112)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_bakso"]
+size = Vector2(268, 112)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_pos_ronda"]
 size = Vector2(180, 96)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_rumah"]
 size = Vector2(244, 116)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_joglo"]
+size = Vector2(284, 116)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_saung"]
 size = Vector2(184, 88)
@@ -92,10 +110,10 @@ z_index = -10
 [node name="BackgroundRumput" type="TextureRect" parent="GroundLayer" unique_id=52033091]
 texture_filter = 1
 texture_repeat = 2
-offset_left = -3103.0
-offset_top = -3292.0
-offset_right = 4897.0
-offset_bottom = 4708.0
+offset_left = -3231.0
+offset_top = -3495.0
+offset_right = 4769.0
+offset_bottom = 4505.0
 texture = ExtResource("3_rumput")
 stretch_mode = 1
 
@@ -119,7 +137,7 @@ offset_bottom = 384.0
 texture = ExtResource("11_jalan_h")
 stretch_mode = 1
 
-[node name="JalanUtaraH" type="TextureRect" parent="GroundLayer"]
+[node name="JalanUtaraH" type="TextureRect" parent="GroundLayer" unique_id=1732539142]
 texture_filter = 1
 texture_repeat = 2
 offset_left = -512.0
@@ -147,7 +165,7 @@ offset_right = 640.0
 offset_bottom = 384.0
 texture = ExtResource("12_simpang")
 
-[node name="JalanSimpangUtara" type="TextureRect" parent="GroundLayer"]
+[node name="JalanSimpangUtara" type="TextureRect" parent="GroundLayer" unique_id=1179945973]
 texture_filter = 1
 offset_left = 512.0
 offset_top = -256.0
@@ -284,9 +302,27 @@ texture_filter = 1
 texture = ExtResource("17_indomaret")
 offset = Vector2(0, -120)
 
+[node name="DoorOpenOverlay" type="Sprite2D" parent="DuniaKampung/Indomaret" unique_id=533264957]
+modulate = Color(1, 1, 1, 0)
+texture_filter = 1
+position = Vector2(0, -62)
+texture = ExtResource("43_indo_door_open")
+
 [node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/Indomaret" unique_id=535052159]
 position = Vector2(0, -56)
 shape = SubResource("RectangleShape2D_indomaret")
+
+[node name="PintuIndomaret" type="Area2D" parent="DuniaKampung/Indomaret" unique_id=517917840]
+position = Vector2(0, 26)
+script = ExtResource("41_door_script")
+prompt_offset = Vector2(0, -162)
+click_rect_local = Rect2(-84, -184, 168, 252)
+door_open_overlay_path = NodePath("../DoorOpenOverlay")
+return_position_offset = Vector2(0, 20)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/Indomaret/PintuIndomaret" unique_id=1224133321]
+position = Vector2(0, 8)
+shape = SubResource("RectangleShape2D_indomaret_door")
 
 [node name="WarungBuSiti" type="StaticBody2D" parent="DuniaKampung" unique_id=1894627499]
 position = Vector2(896, 232)
@@ -300,39 +336,65 @@ offset = Vector2(0, -116)
 position = Vector2(0, -56)
 shape = SubResource("RectangleShape2D_warung")
 
-[node name="Alfamart" type="StaticBody2D" parent="DuniaKampung"]
+[node name="Alfamart" type="StaticBody2D" parent="DuniaKampung" unique_id=1640896219]
 position = Vector2(1264, 232)
 
-[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/Alfamart"]
+[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/Alfamart" unique_id=2117837060]
 texture_filter = 1
 texture = ExtResource("32_alfamart")
 offset = Vector2(0, -120)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/Alfamart"]
+[node name="DoorOpenOverlay" type="Sprite2D" parent="DuniaKampung/Alfamart"]
+modulate = Color(1, 1, 1, 0)
+texture_filter = 1
+position = Vector2(0, -62)
+texture = ExtResource("45_alfa_door_open")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/Alfamart" unique_id=1140927387]
 position = Vector2(0, -56)
 shape = SubResource("RectangleShape2D_indomaret")
 
-[node name="Warkop" type="StaticBody2D" parent="DuniaKampung"]
+[node name="PintuAlfamart" type="Area2D" parent="DuniaKampung/Alfamart"]
+position = Vector2(0, 26)
+script = ExtResource("41_door_script")
+door_id = "alfamart_masuk"
+target_scene_path = "res://alfamart_interior.tscn"
+location_title = "ALFAMART KAMPUNG"
+prompt_text = "Masuk Alfamart"
+prompt_subtext = "Klik / Tap Pintu"
+badge_color = Color(0.76, 0.12, 0.16, 0.94)
+prompt_offset = Vector2(0, -162)
+click_rect_local = Rect2(-84, -184, 168, 252)
+far_click_rect_local = Rect2(-44, -152, 88, 134)
+door_open_overlay_path = NodePath("../DoorOpenOverlay")
+return_position_offset = Vector2(0, 20)
+chime_sfx_name = "alfamart_chime"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/Alfamart/PintuAlfamart"]
+position = Vector2(0, 8)
+shape = SubResource("RectangleShape2D_indomaret_door")
+
+[node name="Warkop" type="StaticBody2D" parent="DuniaKampung" unique_id=503903113]
 position = Vector2(-120, 232)
 
-[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/Warkop"]
+[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/Warkop" unique_id=1927593806]
 texture_filter = 1
 texture = ExtResource("33_warkop")
 offset = Vector2(0, -116)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/Warkop"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/Warkop" unique_id=1736297044]
 position = Vector2(0, -56)
 shape = SubResource("RectangleShape2D_warung")
 
-[node name="WarungBakso" type="StaticBody2D" parent="DuniaKampung"]
+[node name="WarungBakso" type="StaticBody2D" parent="DuniaKampung" unique_id=1396939166]
 position = Vector2(-112, 600)
 
-[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/WarungBakso"]
+[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/WarungBakso" unique_id=1644198563]
 texture_filter = 1
 texture = ExtResource("34_bakso")
 offset = Vector2(0, -116)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/WarungBakso"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/WarungBakso" unique_id=372452961]
 position = Vector2(0, -56)
 shape = SubResource("RectangleShape2D_bakso")
 
@@ -356,67 +418,95 @@ texture_filter = 1
 texture = ExtResource("21_rumah")
 offset = Vector2(0, -128)
 
+[node name="DoorOpenOverlay" type="Sprite2D" parent="DuniaKampung/RumahDesa1"]
+modulate = Color(1, 1, 1, 0)
+texture_filter = 1
+position = Vector2(-56, -57)
+texture = ExtResource("46_rumah_door_open")
+
 [node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/RumahDesa1" unique_id=2029565759]
 position = Vector2(0, -56)
 shape = SubResource("RectangleShape2D_rumah")
 
-[node name="RumahHijauTimur" type="StaticBody2D" parent="DuniaKampung"]
+[node name="PintuRumahMC" type="Area2D" parent="DuniaKampung/RumahDesa1"]
+position = Vector2(-56, 26)
+script = ExtResource("41_door_script")
+door_id = "rumah_mc_masuk"
+target_scene_path = "res://rumah_mc_interior.tscn"
+location_title = "RUMAHKU"
+prompt_text = "Masuk Rumahku"
+prompt_subtext = "Klik / Tap Pintu"
+badge_color = Color(0.45, 0.25, 0.12, 0.95)
+badge_border_color = Color(0.98, 0.85, 0.45, 1)
+prompt_offset = Vector2(0, -154)
+click_rect_local = Rect2(-72, -166, 160, 224)
+far_click_rect_local = Rect2(-40, -142, 80, 124)
+door_open_overlay_path = NodePath("../DoorOpenOverlay")
+return_position_offset = Vector2(20, 8)
+chime_sfx_name = "wood_door"
+slide_sfx_name = ""
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/RumahDesa1/PintuRumahMC"]
+position = Vector2(12, 8)
+shape = SubResource("RectangleShape2D_rumah_mc_door")
+
+[node name="RumahHijauTimur" type="StaticBody2D" parent="DuniaKampung" unique_id=802566260]
 position = Vector2(1296, 588)
 
-[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/RumahHijauTimur"]
+[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/RumahHijauTimur" unique_id=1355730754]
 texture_filter = 1
 texture = ExtResource("37_rumah_hijau")
 offset = Vector2(0, -128)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/RumahHijauTimur"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/RumahHijauTimur" unique_id=1185168883]
 position = Vector2(0, -56)
 shape = SubResource("RectangleShape2D_rumah")
 
-[node name="RumahBiruUtaraBarat" type="StaticBody2D" parent="DuniaKampung"]
+[node name="RumahBiruUtaraBarat" type="StaticBody2D" parent="DuniaKampung" unique_id=1963339918]
 position = Vector2(-120, -280)
 
-[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/RumahBiruUtaraBarat"]
+[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/RumahBiruUtaraBarat" unique_id=381622134]
 texture_filter = 1
 texture = ExtResource("35_rumah_biru")
 offset = Vector2(0, -128)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/RumahBiruUtaraBarat"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/RumahBiruUtaraBarat" unique_id=1881000723]
 position = Vector2(0, -56)
 shape = SubResource("RectangleShape2D_rumah")
 
-[node name="RumahJogloUtara" type="StaticBody2D" parent="DuniaKampung"]
+[node name="RumahJogloUtara" type="StaticBody2D" parent="DuniaKampung" unique_id=1049130357]
 position = Vector2(264, -280)
 
-[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/RumahJogloUtara"]
+[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/RumahJogloUtara" unique_id=241494377]
 texture_filter = 1
 texture = ExtResource("36_rumah_joglo")
 offset = Vector2(0, -128)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/RumahJogloUtara"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/RumahJogloUtara" unique_id=1299250283]
 position = Vector2(0, -56)
 shape = SubResource("RectangleShape2D_joglo")
 
-[node name="RumahHijauUtara" type="StaticBody2D" parent="DuniaKampung"]
+[node name="RumahHijauUtara" type="StaticBody2D" parent="DuniaKampung" unique_id=992634320]
 position = Vector2(896, -280)
 
-[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/RumahHijauUtara"]
+[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/RumahHijauUtara" unique_id=1002386842]
 texture_filter = 1
 texture = ExtResource("37_rumah_hijau")
 offset = Vector2(0, -128)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/RumahHijauUtara"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/RumahHijauUtara" unique_id=1338999431]
 position = Vector2(0, -56)
 shape = SubResource("RectangleShape2D_rumah")
 
-[node name="RumahBiruUtaraTimur" type="StaticBody2D" parent="DuniaKampung"]
+[node name="RumahBiruUtaraTimur" type="StaticBody2D" parent="DuniaKampung" unique_id=394075388]
 position = Vector2(1264, -280)
 
-[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/RumahBiruUtaraTimur"]
+[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/RumahBiruUtaraTimur" unique_id=296004560]
 texture_filter = 1
 texture = ExtResource("35_rumah_biru")
 offset = Vector2(0, -128)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/RumahBiruUtaraTimur"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/RumahBiruUtaraTimur" unique_id=1944155473]
 position = Vector2(0, -56)
 shape = SubResource("RectangleShape2D_rumah")
 
@@ -648,73 +738,73 @@ offset = Vector2(0, -96)
 position = Vector2(0, -10)
 shape = SubResource("RectangleShape2D_pohon")
 
-[node name="PohonRindangUtara1" type="StaticBody2D" parent="DuniaKampung"]
+[node name="PohonRindangUtara1" type="StaticBody2D" parent="DuniaKampung" unique_id=932880086]
 position = Vector2(-336, -280)
 
-[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/PohonRindangUtara1"]
+[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/PohonRindangUtara1" unique_id=1942484914]
 texture_filter = 1
 texture = ExtResource("26_pohon")
 offset = Vector2(0, -96)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/PohonRindangUtara1"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/PohonRindangUtara1" unique_id=2092915227]
 position = Vector2(0, -10)
 shape = SubResource("RectangleShape2D_pohon")
 
-[node name="PohonRindangUtara2" type="StaticBody2D" parent="DuniaKampung"]
+[node name="PohonRindangUtara2" type="StaticBody2D" parent="DuniaKampung" unique_id=878113681]
 position = Vector2(1488, -280)
 
-[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/PohonRindangUtara2"]
+[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/PohonRindangUtara2" unique_id=2069950388]
 texture_filter = 1
 texture = ExtResource("26_pohon")
 offset = Vector2(0, -96)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/PohonRindangUtara2"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/PohonRindangUtara2" unique_id=1170291134]
 position = Vector2(0, -10)
 shape = SubResource("RectangleShape2D_pohon")
 
-[node name="LampuUtara1" type="StaticBody2D" parent="DuniaKampung"]
+[node name="LampuUtara1" type="StaticBody2D" parent="DuniaKampung" unique_id=1026577726]
 position = Vector2(452, -276)
 
-[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/LampuUtara1"]
+[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/LampuUtara1" unique_id=2073523212]
 texture_filter = 1
 texture = ExtResource("22_lampu")
 offset = Vector2(0, -78)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/LampuUtara1"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/LampuUtara1" unique_id=1556220981]
 position = Vector2(0, -6)
 shape = SubResource("RectangleShape2D_lampu")
 
-[node name="LampuUtara2" type="StaticBody2D" parent="DuniaKampung"]
+[node name="LampuUtara2" type="StaticBody2D" parent="DuniaKampung" unique_id=1998521198]
 position = Vector2(692, -276)
 
-[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/LampuUtara2"]
+[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/LampuUtara2" unique_id=474570936]
 texture_filter = 1
 texture = ExtResource("22_lampu")
 offset = Vector2(0, -78)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/LampuUtara2"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/LampuUtara2" unique_id=408097906]
 position = Vector2(0, -6)
 shape = SubResource("RectangleShape2D_lampu")
 
-[node name="LampuBarat" type="StaticBody2D" parent="DuniaKampung"]
+[node name="LampuBarat" type="StaticBody2D" parent="DuniaKampung" unique_id=1598382405]
 position = Vector2(56, 232)
 
-[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/LampuBarat"]
+[node name="Sprite2D" type="Sprite2D" parent="DuniaKampung/LampuBarat" unique_id=530196342]
 texture_filter = 1
 texture = ExtResource("22_lampu")
 offset = Vector2(0, -78)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/LampuBarat"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DuniaKampung/LampuBarat" unique_id=1910726770]
 position = Vector2(0, -6)
 shape = SubResource("RectangleShape2D_lampu")
 
-[node name="GentongJoglo" type="Sprite2D" parent="DuniaKampung"]
+[node name="GentongJoglo" type="Sprite2D" parent="DuniaKampung" unique_id=1874129962]
 texture_filter = 1
 position = Vector2(88, -284)
 texture = ExtResource("28_gentong")
 offset = Vector2(0, -32)
 
-[node name="SemakUtara" type="Sprite2D" parent="DuniaKampung"]
+[node name="SemakUtara" type="Sprite2D" parent="DuniaKampung" unique_id=1909123684]
 texture_filter = 1
 position = Vector2(728, -284)
 texture = ExtResource("29_semak")
@@ -768,6 +858,12 @@ position = Vector2(1032, 572)
 texture = ExtResource("28_gentong")
 offset = Vector2(0, -32)
 
+[node name="PapanRumahMC" type="Sprite2D" parent="DuniaKampung"]
+texture_filter = 1
+position = Vector2(952, 624)
+texture = ExtResource("47_papan_rumah_mc")
+offset = Vector2(0, -28)
+
 [node name="GentongPosRonda" type="Sprite2D" parent="DuniaKampung" unique_id=679631855]
 texture_filter = 1
 position = Vector2(444, 592)
@@ -803,3 +899,24 @@ texture_filter = 1
 position = Vector2(920, 1344)
 texture = ExtResource("16_padi")
 offset = Vector2(0, -40)
+
+[node name="VillageAtmosphere" type="Node2D" parent="DuniaKampung"]
+script = ExtResource("44_village_atmo")
+
+[node name="SfxManager" type="Node" parent="." unique_id=124769879]
+script = ExtResource("38_sfx_script")
+
+[node name="InventoryData" type="Node" parent="." unique_id=1475545231]
+script = ExtResource("39_inv_script")
+
+[node name="LoadoutUI" type="CanvasLayer" parent="." unique_id=1853540137]
+script = ExtResource("40_loadout_ui")
+
+[node name="InteriorManager" type="Node" parent="." unique_id=6430283]
+script = ExtResource("42_interior_mgr")
+
+[node name="TimeWeatherManager" type="Node" parent="."]
+script = ExtResource("48_time_weather_mgr")
+
+[node name="TimeWeatherHUD" type="CanvasLayer" parent="."]
+script = ExtResource("49_time_weather_hud")

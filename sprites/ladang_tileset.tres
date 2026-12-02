@@ -1,12 +1,19 @@
 [gd_resource type="TileSet" format=3 uid="uid://b8m3y1e0adg2c"]
 
 [ext_resource type="Texture2D" uid="uid://f032fqjpb1cv" path="res://sprites/tanah_cangkul.png" id="1_tanah"]
+[ext_resource type="Texture2D" uid="uid://u5tqtkfwfd4" path="res://sprites/tanah_basah.png" id="2_tanah_basah"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_soil"]
 texture = ExtResource("1_tanah")
 texture_region_size = Vector2i(64, 64)
 0:0/0 = 0
 
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_wet_soil"]
+texture = ExtResource("2_tanah_basah")
+texture_region_size = Vector2i(64, 64)
+0:0/0 = 0
+
 [resource]
 tile_size = Vector2i(64, 64)
 sources/0 = SubResource("TileSetAtlasSource_soil")
+sources/1 = SubResource("TileSetAtlasSource_wet_soil")

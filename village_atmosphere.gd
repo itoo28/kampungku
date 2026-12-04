@@ -1,28 +1,36 @@
 extends Node2D
 class_name VillageAtmosphere
 
-## Atmosfer dinamis pedesaan Indonesia (terhubung langsung ke TimeWeatherManager):
-## - Transisi rona cahaya 24 jam halus (Subuh, Pagi, Siang, Sore, Senja, Malam)
-## - Efek cuaca lengkap: berkas matahari, bayangan awan, hujan pixel + riak air tanah, kilat petir
-## - Efek malam kampung: cahaya hangat lampu jalan & kunang-kunang di sekitar sawah
-## - Ringan tanpa shader berat (optimal 60 FPS di Android) & otomatis jeda saat masuk interior.
+## Atmosfer & Pencahayaan Dinamis Kampungku (terhubung langsung ke TimeWeatherManager):
+## - Menggunakan CanvasModulate + PointLight2D nyata sehingga saat petang/malam atau gelap (hujan),
+##   lampu jalan, lampu teras, minimarket, warung, pos ronda, dan jendela rumah BENAR-BENAR menyala
+##   menerangi jalanan, tanah, serta karakter petani yang melintas!
+## - Lapisan unshaded additive khusus untuk bohlam menyala, jendela hangat, dan kunang-kunang malam
+##   agar tetap berkilau cerah dan tidak ikut meredup oleh gelap malam.
+## - Optimal 60 FPS di Android (lampu PointLight2D otomatis dimatikan saat siang cerah).
 
 @export var warm_tint: Color = Color(0.99, 0.955, 0.895, 1.0)
-@export var world_bounds: Rect2 = Rect2(-520.0, -480.0, 2240.0, 2060.0)
-@export var mote_count: int = 28
-@export var leaf_count: int = 10
-@export var butterfly_count: int = 6
-@export var firefly_count: int = 18
+@export var world_bounds: Rect2 = Rect2(-1320.0, -1040.0, 3840.0, 3160.0)
+@export var mote_count: int = 44
+@export var leaf_count: int = 16
+@export var butterfly_count: int = 10
+@export var firefly_count: int = 32
 @export var max_rain_drops: int = 140
 @export var splash_count: int = 26
 
 var _time_weather: TimeWeatherManager = null
-var _dunia: CanvasItem = null
-var _ground: CanvasItem = null
-var _ladang: CanvasItem = null
+var _dunia: Node2D = null
 var _petani: Node2D = null
 
-var _lamp_positions: Array[Vector2] = []
+var _canvas_modulate: CanvasModulate = null
+var _glow_overlay: Node2D = null
+var _light_tex: GradientTexture2D = null
+
+# Daftar lampu nyata (PointLight2D) & dekorasi visual menyala (bohlam/jendela unshaded)
+var _point_lights: Array[Dictionary] = []  # { "node": PointLight2D, "base_energy": float, "phase": float, "flicker": float }
+var _bulb_glows: Array[Dictionary] = []    # { "pos": Vector2, "radius": float, "color": Color, "phase": float, "kind": String }
+var _window_glows: Array[Dictionary] = []  # { "rect": Rect2, "color": Color, "phase": float }
+
 var _motes: Array[Dictionary] = []
 var _leaves: Array[Dictionary] = []
 var _butterflies: Array[Dictionary] = []
@@ -39,45 +47,213 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_rain_rng.randomize()
 
-	_dunia = get_parent() as CanvasItem
+	_dunia = get_parent() as Node2D
 	if _dunia:
 		var root := _dunia.get_parent()
 		if root:
-			_ground = root.get_node_or_null("GroundLayer") as CanvasItem
-			_ladang = root.get_node_or_null("Ladang") as CanvasItem
 			_time_weather = root.get_node_or_null("TimeWeatherManager") as TimeWeatherManager
 		_petani = _dunia.get_node_or_null("petani") as Node2D
-		_collect_night_light_anchors()
 
+	_setup_lighting_system()
 	_init_particles()
-	_apply_current_tint()
+	_update_lighting_state()
 
 
-func _collect_night_light_anchors() -> void:
-	_lamp_positions.clear()
+func _setup_lighting_system() -> void:
+	# 1. CanvasModulate ditempatkan di bawah VillageAtmosphere (di dalam DuniaKampung)
+	#    sehingga saat masuk interior & DuniaKampung dilepas sementara, interior otomatis terang normal!
+	_canvas_modulate = CanvasModulate.new()
+	_canvas_modulate.name = "VillageCanvasModulate"
+	_canvas_modulate.color = warm_tint
+	add_child(_canvas_modulate)
+
+	# 2. Tekstur cahaya radial lembut bersama untuk semua PointLight2D (ringan & halus di Android)
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.25, 0.62, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 0.96, 0.88, 0.72),
+		Color(1.0, 0.88, 0.70, 0.22),
+		Color(0.0, 0.0, 0.0, 0.0),
+	])
+	_light_tex = GradientTexture2D.new()
+	_light_tex.gradient = grad
+	_light_tex.fill = GradientTexture2D.FILL_RADIAL
+	_light_tex.fill_from = Vector2(0.5, 0.5)
+	_light_tex.fill_to = Vector2(0.5, 0.0)
+	_light_tex.width = 128
+	_light_tex.height = 128
+
+	# 3. Lapisan overlay Unshaded + Additive untuk bohlam menyala, jendela hangat, & kunang-kunang!
+	_glow_overlay = Node2D.new()
+	_glow_overlay.name = "NightGlowOverlay"
+	_glow_overlay.z_index = 2
+	var glow_mat := CanvasItemMaterial.new()
+	glow_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	glow_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_glow_overlay.material = glow_mat
+	_glow_overlay.draw.connect(_draw_unshaded_glows)
+	add_child(_glow_overlay)
+
+	_collect_and_build_village_lights()
+
+
+func _add_point_light(world_pos: Vector2, color: Color, base_energy: float, tex_scale: float, phase: float, flicker: float = 0.04) -> void:
+	var light := PointLight2D.new()
+	light.position = world_pos
+	light.texture = _light_tex
+	light.texture_scale = tex_scale
+	light.color = color
+	light.energy = 0.0
+	light.blend_mode = Light2D.BLEND_MODE_ADD
+	light.enabled = false
+	add_child(light)
+	_point_lights.append({
+		"node": light,
+		"base_energy": base_energy,
+		"phase": phase,
+		"flicker": flicker,
+	})
+
+
+func _collect_and_build_village_lights() -> void:
+	_point_lights.clear()
+	_bulb_glows.clear()
+	_window_glows.clear()
 	if not _dunia:
 		return
+
+	var warm_amber := Color(1.0, 0.80, 0.42, 1.0)
+	var warm_porch := Color(1.0, 0.85, 0.50, 1.0)
+	var store_cool_warm := Color(0.95, 0.96, 1.0, 1.0)
+	var window_gold := Color(1.0, 0.82, 0.42, 1.0)
+	var idx := 0
+
 	for child in _dunia.get_children():
-		if child is Node2D:
-			var n: String = child.name
-			if n.begins_with("Lampu"):
-				# Titik bohlam lampu jalan berada di bagian atas tiang
-				_lamp_positions.append(child.position + Vector2(0.0, -112.0))
-			elif n == "Indomaret" or n == "Alfamart":
-				_lamp_positions.append(child.position + Vector2(0.0, -48.0))
-			elif n == "RumahDesa1":
-				# Lampu teras di atas pintu merah Rumah MC
-				_lamp_positions.append(child.position + Vector2(-56.0, -124.0))
+		if not (child is Node2D):
+			continue
+		var n: String = child.name
+		var p: Vector2 = child.position
+		var ph := float(idx) * 1.37
+		idx += 1
+
+		if n.begins_with("Lampu"):
+			# Posisi bohlam lentera kayu exact: (+23, -98) dari origin Lampu*
+			# 1 PointLight2D terpusat di (+23, -58) menerangi lentera, tiang, jalan batu, sekaligus petani!
+			var bulb := p + Vector2(23.0, -98.0)
+			_add_point_light(p + Vector2(23.0, -58.0), warm_amber, 1.45, 3.1, ph, 0.05)
+			_bulb_glows.append({ "pos": bulb, "pool": p + Vector2(23.0, -6.0), "radius": 24.0, "color": Color(1.0, 0.92, 0.58), "phase": ph, "kind": "lantern" })
+
+		elif n == "Indomaret" or n == "Alfamart" or n == "Betamart":
+			# Cahaya terang minimarket 24 jam (kanopi, etalase kaca, & plang tiang)
+			_add_point_light(p + Vector2(0.0, -44.0), store_cool_warm, 1.30, 3.3, ph, 0.015)
+			for dx in [-116.0, -58.0, 0.0, 58.0, 116.0]:
+				_bulb_glows.append({ "pos": p + Vector2(dx, -130.0), "radius": 14.0, "color": Color(1.0, 0.96, 0.78), "phase": ph, "kind": "spot" })
+			_window_glows.append({ "rect": Rect2(p + Vector2(-116.0, -114.0), Vector2(76.0, 60.0)), "color": Color(0.86, 0.94, 1.0), "phase": ph })
+			_window_glows.append({ "rect": Rect2(p + Vector2(40.0, -114.0), Vector2(76.0, 60.0)), "color": Color(0.86, 0.94, 1.0), "phase": ph })
+			_window_glows.append({ "rect": Rect2(p + Vector2(-24.0, -116.0), Vector2(48.0, 94.0)), "color": Color(0.95, 0.96, 0.88), "phase": ph })
+			var sign_x := -134.0 if n == "Indomaret" else 134.0
+			_bulb_glows.append({ "pos": p + Vector2(sign_x, -90.0), "radius": 24.0, "color": Color(1.0, 0.94, 0.80), "phase": ph, "kind": "sign" })
+
+		elif n.begins_with("RumahDesa"):
+			# Rumah MC & rumah desa lain: lampu teras hangat di atas pintu + 2 jendela menyala!
+			var lamp := p + Vector2(-56.0, -130.0)
+			if n == "RumahDesa1":
+				_add_point_light(p + Vector2(-30.0, -72.0), warm_porch, 1.25, 2.8, ph, 0.04)
+			_bulb_glows.append({ "pos": lamp, "pool": p + Vector2(-56.0, 6.0), "radius": 20.0, "color": Color(1.0, 0.92, 0.56), "phase": ph, "kind": "porch" })
+			_window_glows.append({ "rect": Rect2(p + Vector2(15.0, -109.0), Vector2(30.0, 38.0)), "color": window_gold, "phase": ph })
+			_window_glows.append({ "rect": Rect2(p + Vector2(67.0, -109.0), Vector2(26.0, 38.0)), "color": window_gold, "phase": ph })
+
+		elif n.begins_with("RumahBiru"):
+			var lamp := p + Vector2(0.0, -130.0)
+			_bulb_glows.append({ "pos": lamp, "pool": p + Vector2(0.0, 4.0), "radius": 22.0, "color": Color(1.0, 0.90, 0.55), "phase": ph, "kind": "porch" })
+			_window_glows.append({ "rect": Rect2(p + Vector2(-84.0, -109.0), Vector2(32.0, 38.0)), "color": window_gold, "phase": ph })
+			_window_glows.append({ "rect": Rect2(p + Vector2(52.0, -109.0), Vector2(32.0, 38.0)), "color": window_gold, "phase": ph })
+
+		elif n.begins_with("RumahHijau"):
+			var lamp := p + Vector2(60.0, -130.0)
+			_bulb_glows.append({ "pos": lamp, "pool": p + Vector2(60.0, 4.0), "radius": 22.0, "color": Color(1.0, 0.90, 0.55), "phase": ph, "kind": "porch" })
+			_window_glows.append({ "rect": Rect2(p + Vector2(-79.0, -107.0), Vector2(30.0, 34.0)), "color": window_gold, "phase": ph })
+			_window_glows.append({ "rect": Rect2(p + Vector2(-37.0, -107.0), Vector2(30.0, 34.0)), "color": window_gold, "phase": ph })
+
+		elif n.begins_with("RumahJoglo"):
+			var lamp := p + Vector2(0.0, -124.0)
+			_bulb_glows.append({ "pos": lamp, "pool": p + Vector2(0.0, 6.0), "radius": 24.0, "color": Color(1.0, 0.90, 0.52), "phase": ph, "kind": "porch" })
+			_window_glows.append({ "rect": Rect2(p + Vector2(-102.0, -106.0), Vector2(34.0, 40.0)), "color": window_gold, "phase": ph })
+			_window_glows.append({ "rect": Rect2(p + Vector2(68.0, -106.0), Vector2(34.0, 40.0)), "color": window_gold, "phase": ph })
+
+		elif n == "PosRonda":
+			var lamp := p + Vector2(-54.0, -122.0)
+			_add_point_light(p + Vector2(-24.0, -68.0), warm_amber, 1.25, 2.7, ph, 0.06)
+			_bulb_glows.append({ "pos": lamp, "pool": p + Vector2(-36.0, 0.0), "radius": 20.0, "color": Color(1.0, 0.92, 0.54), "phase": ph, "kind": "lantern" })
+
+		elif n == "WarungBuSiti":
+			var lamp := p + Vector2(-40.0, -112.0)
+			_add_point_light(p + Vector2(-24.0, -56.0), warm_porch, 1.20, 2.7, ph, 0.04)
+			_bulb_glows.append({ "pos": lamp, "pool": p + Vector2(-28.0, 4.0), "radius": 20.0, "color": Color(1.0, 0.92, 0.58), "phase": ph, "kind": "porch" })
+
+		elif n.begins_with("Warkop"):
+			var lamp := p + Vector2(-34.0, -112.0)
+			if n == "Warkop":
+				_add_point_light(p + Vector2(-20.0, -56.0), warm_porch, 1.20, 2.7, ph, 0.04)
+			_bulb_glows.append({ "pos": lamp, "pool": p + Vector2(-24.0, 4.0), "radius": 20.0, "color": Color(1.0, 0.92, 0.58), "phase": ph, "kind": "porch" })
+
+		elif n == "WarungBakso":
+			var lamp := p + Vector2(62.0, -104.0)
+			_bulb_glows.append({ "pos": lamp, "pool": p + Vector2(44.0, 4.0), "radius": 22.0, "color": Color(1.0, 0.92, 0.58), "phase": ph, "kind": "porch" })
+
+		elif n.begins_with("Musholla"):
+			# Musholla Kampung: lampu serambi hangat + 2 jendela kerawangan menyala teduh
+			_add_point_light(p + Vector2(0.0, -68.0), warm_porch, 1.35, 3.2, ph, 0.03)
+			_bulb_glows.append({ "pos": p + Vector2(0.0, -110.0), "pool": p + Vector2(0.0, 4.0), "radius": 22.0, "color": Color(1.0, 0.94, 0.62), "phase": ph, "kind": "porch" })
+			_window_glows.append({ "rect": Rect2(p + Vector2(-92.0, -106.0), Vector2(30.0, 38.0)), "color": window_gold, "phase": ph })
+			_window_glows.append({ "rect": Rect2(p + Vector2(60.0, -106.0), Vector2(30.0, 38.0)), "color": window_gold, "phase": ph })
+
+		elif n.begins_with("BalaiDesa"):
+			# Balai Desa / Pendopo: cahaya hangat pendopo & jendela kantor desa
+			_add_point_light(p + Vector2(0.0, -72.0), warm_porch, 1.35, 3.4, ph, 0.03)
+			_bulb_glows.append({ "pos": p + Vector2(0.0, -124.0), "pool": p + Vector2(0.0, 8.0), "radius": 26.0, "color": Color(1.0, 0.93, 0.60), "phase": ph, "kind": "porch" })
+			_window_glows.append({ "rect": Rect2(p + Vector2(-100.0, -106.0), Vector2(44.0, 36.0)), "color": window_gold, "phase": ph })
+			_window_glows.append({ "rect": Rect2(p + Vector2(54.0, -106.0), Vector2(44.0, 36.0)), "color": window_gold, "phase": ph })
+
+		elif n.begins_with("GapuraDesa"):
+			# Gapura Kampungku: sepasang lentera gerbang hangat menerangi jalan utama
+			_add_point_light(p + Vector2(0.0, -64.0), warm_amber, 1.30, 3.0, ph, 0.05)
+			_bulb_glows.append({ "pos": p + Vector2(-74.0, -86.0), "pool": p + Vector2(-74.0, 0.0), "radius": 18.0, "color": Color(1.0, 0.90, 0.52), "phase": ph, "kind": "lantern" })
+			_bulb_glows.append({ "pos": p + Vector2(74.0, -86.0), "pool": p + Vector2(74.0, 0.0), "radius": 18.0, "color": Color(1.0, 0.90, 0.52), "phase": ph + 1.1, "kind": "lantern" })
+
+		elif n.begins_with("Saung"):
+			# Lampu minyak hangat di bawah atap saung sawah / empang / sungai
+			_bulb_glows.append({ "pos": p + Vector2(0.0, -110.0), "pool": p + Vector2(0.0, -16.0), "radius": 18.0, "color": Color(1.0, 0.88, 0.48), "phase": ph, "kind": "porch" })
 
 
-func _apply_current_tint() -> void:
+func _update_lighting_state() -> void:
 	var tint := _time_weather.get_ambient_tint() if _time_weather else warm_tint
-	if _dunia:
-		_dunia.modulate = tint
-	if _ground:
-		_ground.modulate = tint
-	if _ladang:
-		_ladang.modulate = tint
+	if _canvas_modulate:
+		_canvas_modulate.color = tint
+
+	var lamp_power := _time_weather.get_lamp_intensity() if _time_weather else 0.0
+	var lights_on := lamp_power > 0.02
+
+	for entry in _point_lights:
+		var light: PointLight2D = entry["node"]
+		if not is_instance_valid(light):
+			continue
+		light.enabled = lights_on
+		if lights_on:
+			var ph: float = entry["phase"]
+			var flick: float = entry["flicker"]
+			var shimmer := 1.0 + sin(_time * 4.6 + ph) * flick + sin(_time * 11.3 + ph * 2.1) * (flick * 0.4)
+			light.energy = float(entry["base_energy"]) * lamp_power * shimmer
+
+
+func get_active_light_count() -> int:
+	var n := 0
+	for entry in _point_lights:
+		var light: PointLight2D = entry["node"]
+		if is_instance_valid(light) and light.enabled:
+			n += 1
+	return n
 
 
 func _init_particles() -> void:
@@ -122,6 +298,10 @@ func _init_particles() -> void:
 		Vector2(180.0, 520.0),
 		Vector2(720.0, -240.0),
 		Vector2(980.0, 1180.0),
+		Vector2(-860.0, 420.0),
+		Vector2(2020.0, 560.0),
+		Vector2(576.0, -680.0),
+		Vector2(920.0, 1740.0),
 	]
 	var bf_colors: Array[Color] = [
 		Color(0.95, 0.90, 0.72, 0.92),
@@ -139,15 +319,18 @@ func _init_particles() -> void:
 			"color": bf_colors[i % bf_colors.size()],
 		})
 
-	# Kunang-kunang kampung yang menyala lembut di malam hari
 	_fireflies.clear()
 	var ff_zones: Array[Vector2] = [
 		Vector2(240.0, 1080.0),
 		Vector2(880.0, 940.0),
 		Vector2(420.0, 520.0),
 		Vector2(820.0, 620.0),
-		Vector2(140.0, 440.0),
-		Vector2(1100.0, 1180.0),
+		Vector2(-860.0, 960.0),
+		Vector2(1380.0, 1180.0),
+		Vector2(2040.0, 560.0),
+		Vector2(560.0, 1520.0),
+		Vector2(1420.0, 1660.0),
+		Vector2(576.0, -620.0),
 	]
 	for i in range(firefly_count):
 		var anchor: Vector2 = ff_zones[i % ff_zones.size()] + Vector2(rng.randf_range(-160.0, 160.0), rng.randf_range(-120.0, 120.0))
@@ -159,16 +342,14 @@ func _init_particles() -> void:
 			"phase": rng.randf_range(0.0, TAU),
 		})
 
-	# Bayangan awan lembut untuk cuaca Berawan & Hujan
 	_clouds.clear()
-	for i in range(6):
+	for i in range(9):
 		_clouds.append({
-			"pos": Vector2(rng.randf_range(-400.0, 1600.0), rng.randf_range(-320.0, 1300.0)),
+			"pos": Vector2(rng.randf_range(-1280.0, 2400.0), rng.randf_range(-920.0, 1960.0)),
 			"size": Vector2(rng.randf_range(260.0, 440.0), rng.randf_range(110.0, 180.0)),
 			"speed": rng.randf_range(14.0, 26.0),
 		})
 
-	# Pool rintik hujan pixel (ditempatkan relatif terhadap posisi kamera/petani agar selalu padat & hemat CPU!)
 	_raindrops.clear()
 	for i in range(max_rain_drops):
 		_raindrops.append({
@@ -188,7 +369,7 @@ func _init_particles() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	_apply_current_tint()
+	_update_lighting_state()
 
 	var is_rain := _time_weather != null and _time_weather.is_raining()
 	var is_heavy := _time_weather != null and _time_weather.current_weather == TimeWeatherManager.WeatherType.HUJAN_DERAS
@@ -261,6 +442,8 @@ func _process(delta: float) -> void:
 				sp["pos"] = focus + Vector2(_rain_rng.randf_range(-520.0, 520.0), _rain_rng.randf_range(-320.0, 320.0))
 
 	queue_redraw()
+	if _glow_overlay:
+		_glow_overlay.queue_redraw()
 
 
 func _wrap_point(p: Vector2) -> Vector2:
@@ -273,6 +456,66 @@ func _wrap_point(p: Vector2) -> Vector2:
 	elif p.y < world_bounds.position.y:
 		p.y = world_bounds.end.y
 	return p
+
+
+func _draw_unshaded_glows() -> void:
+	if not _glow_overlay:
+		return
+	var lamp_power := _time_weather.get_lamp_intensity() if _time_weather else 0.0
+	var night := _time_weather.get_night_intensity() if _time_weather else 0.0
+	var is_heavy := _time_weather != null and _time_weather.current_weather == TimeWeatherManager.WeatherType.HUJAN_DERAS
+
+	# 1. Jendela Rumah & Etalase Toko yang menyala hangat (Unshaded Additive — tidak ikut gelap!)
+	if lamp_power > 0.02:
+		for wg in _window_glows:
+			var r: Rect2 = wg["rect"]
+			var col: Color = wg["color"]
+			var ph: float = wg["phase"]
+			var soft_pulse := 0.94 + sin(_time * 2.1 + ph) * 0.06
+			var a := lamp_power * soft_pulse
+			_glow_overlay.draw_rect(r.grow(6.0), Color(col.r, col.g, col.b, 0.14 * a))
+			_glow_overlay.draw_rect(r, Color(col.r, col.g, col.b, 0.36 * a))
+			_glow_overlay.draw_rect(r.grow(-4.0), Color(1.0, 0.96, 0.82, 0.22 * a))
+
+		# 2. Bohlam Lampu Jalan, Lampu Teras, Pos Ronda, Warung, & Kanopi Minimarket yang menyala terang!
+		for bg in _bulb_glows:
+			var p: Vector2 = (bg["pos"] as Vector2).snapped(Vector2(2.0, 2.0))
+			var rad: float = bg["radius"]
+			var col: Color = bg["color"]
+			var ph: float = bg["phase"]
+			var kind: String = bg["kind"]
+			var shimmer := 0.93 + sin(_time * 4.8 + ph) * 0.07
+			var a := lamp_power * shimmer
+
+			# Pendaran hangat pada tanah/teras di bawah lampu
+			if bg.has("pool"):
+				var pool_pos: Vector2 = (bg["pool"] as Vector2).snapped(Vector2(2.0, 2.0))
+				_glow_overlay.draw_circle(pool_pos, rad * 2.5, Color(col.r, col.g * 0.78, col.b * 0.38, 0.14 * a))
+				_glow_overlay.draw_circle(pool_pos, rad * 1.4, Color(col.r, col.g * 0.88, col.b * 0.52, 0.16 * a))
+
+			# Halo luar hangat + inti bohlam menyala cerah!
+			_glow_overlay.draw_circle(p, rad * 2.1, Color(col.r, col.g * 0.82, col.b * 0.45, 0.16 * a))
+			_glow_overlay.draw_circle(p, rad * 1.15, Color(col.r, col.g, col.b, 0.30 * a))
+			if kind == "lantern":
+				# Inti kaca lentera pixel menyala terang + berkilau putih-emas
+				_glow_overlay.draw_rect(Rect2(p + Vector2(-7.0, -9.0), Vector2(14.0, 18.0)), Color(1.0, 0.90, 0.50, 0.58 * a))
+				_glow_overlay.draw_rect(Rect2(p + Vector2(-4.0, -6.0), Vector2(8.0, 12.0)), Color(1.0, 0.99, 0.86, 0.85 * a))
+			elif kind == "porch":
+				_glow_overlay.draw_rect(Rect2(p + Vector2(-5.0, -5.0), Vector2(10.0, 10.0)), Color(1.0, 0.96, 0.72, 0.72 * a))
+			elif kind == "spot":
+				_glow_overlay.draw_rect(Rect2(p + Vector2(-4.0, -2.0), Vector2(8.0, 6.0)), Color(1.0, 0.98, 0.84, 0.70 * a))
+			else: # roadside pole sign glow
+				_glow_overlay.draw_rect(Rect2(p + Vector2(-20.0, -20.0), Vector2(40.0, 40.0)), Color(1.0, 0.96, 0.86, 0.34 * a))
+
+	# 3. Kunang-kunang (Kunang-Kunang Malam — unshaded agar berkilau nyata di gelap malam!)
+	if night > 0.12 and not is_heavy:
+		for ff in _fireflies:
+			var pos: Vector2 = (ff["pos"] as Vector2).snapped(Vector2(2.0, 2.0))
+			var ph: float = ff["phase"]
+			var pulse := 0.30 + 0.70 * (0.5 + 0.5 * sin(_time * 3.4 + ph))
+			var fa := night * pulse
+			_glow_overlay.draw_circle(pos + Vector2(2.0, 2.0), 10.0, Color(0.95, 0.96, 0.42, fa * 0.24))
+			_glow_overlay.draw_rect(Rect2(pos, Vector2(4.0, 4.0)), Color(1.0, 0.99, 0.70, fa * 0.95))
 
 
 func _draw() -> void:
@@ -297,26 +540,17 @@ func _draw() -> void:
 	if sun_intensity > 0.02:
 		var beam_alpha := (0.038 + sin(_time * 0.4) * 0.008) * sun_intensity
 		var warm_gold := Color(1.0, 0.82, 0.56, beam_alpha) if hour >= 15.0 else Color(1.0, 0.94, 0.76, beam_alpha)
-		for bx in [-180.0, 320.0, 860.0, 1340.0]:
+		for bx in [-960.0, -340.0, 280.0, 880.0, 1480.0, 2080.0]:
 			var sway := sin(_time * 0.25 + bx * 0.01) * 18.0
 			var poly := PackedVector2Array([
-				Vector2(bx + sway, -520.0),
-				Vector2(bx + 150.0 + sway, -520.0),
-				Vector2(bx - 210.0 + sway, 1620.0),
-				Vector2(bx - 360.0 + sway, 1620.0),
+				Vector2(bx + sway, -1080.0),
+				Vector2(bx + 150.0 + sway, -1080.0),
+				Vector2(bx - 240.0 + sway, 2120.0),
+				Vector2(bx - 390.0 + sway, 2120.0),
 			])
 			draw_colored_polygon(poly, warm_gold)
 
-	# 3. Cahaya hangat lampu jalan & teras bangunan saat Senja & Malam!
-	if night > 0.06:
-		var flicker := 0.94 + sin(_time * 5.2) * 0.06
-		for lp in _lamp_positions:
-			var p: Vector2 = lp.snapped(Vector2(2.0, 2.0))
-			draw_circle(p, 96.0, Color(1.0, 0.82, 0.42, 0.11 * night * flicker))
-			draw_circle(p, 52.0, Color(1.0, 0.88, 0.52, 0.18 * night * flicker))
-			draw_circle(p, 18.0, Color(1.0, 0.95, 0.72, 0.34 * night * flicker))
-
-	# 4. Debu cahaya / serbuk sari hangat (siang cerah)
+	# 3. Debu cahaya / serbuk sari hangat (siang cerah)
 	if not is_rain and night < 0.6:
 		var mote_vis := 1.0 - night * 1.4
 		for m in _motes:
@@ -326,7 +560,7 @@ func _draw() -> void:
 			var a := (0.20 + (0.5 + 0.5 * sin(_time * 1.6 + ph)) * 0.24) * clampf(mote_vis, 0.0, 1.0)
 			draw_rect(Rect2(pos.snapped(Vector2(2.0, 2.0)), Vector2(sz, sz)), Color(1.0, 0.95, 0.74, a))
 
-	# 5. Daun kering gugur terbawa angin desa
+	# 4. Daun kering gugur terbawa angin desa
 	for lf in _leaves:
 		var pos: Vector2 = lf["pos"].snapped(Vector2(2.0, 2.0))
 		var ph: float = lf["phase"]
@@ -339,7 +573,7 @@ func _draw() -> void:
 			draw_rect(Rect2(pos + Vector2(2.0, 0.0), Vector2(4.0, 2.0)), col)
 			draw_rect(Rect2(pos, Vector2(6.0, 2.0)), col.darkened(0.18))
 
-	# 6. Kupu-kupu kampung (hanya saat tidak hujan & masih terang)
+	# 5. Kupu-kupu kampung (hanya saat tidak hujan & masih terang)
 	if not is_rain and night < 0.55:
 		for bf in _butterflies:
 			var pos: Vector2 = bf["pos"].snapped(Vector2(2.0, 2.0))
@@ -355,21 +589,11 @@ func _draw() -> void:
 				draw_rect(Rect2(pos + Vector2(2.0, -4.0), Vector2(2.0, 4.0)), col)
 				draw_rect(Rect2(pos, Vector2(2.0, 4.0)), Color(0.28, 0.22, 0.16, 0.9))
 
-	# 7. Kunang-kunang (Kunang-Kunang Malam di sekitar sawah & semak!)
-	if night > 0.15 and not is_heavy:
-		for ff in _fireflies:
-			var pos: Vector2 = (ff["pos"] as Vector2).snapped(Vector2(2.0, 2.0))
-			var ph: float = ff["phase"]
-			var pulse := 0.35 + 0.65 * (0.5 + 0.5 * sin(_time * 3.4 + ph))
-			var fa := night * pulse
-			draw_rect(Rect2(pos + Vector2(-2.0, -2.0), Vector2(8.0, 8.0)), Color(0.95, 0.96, 0.45, fa * 0.22))
-			draw_rect(Rect2(pos, Vector2(4.0, 4.0)), Color(1.0, 0.98, 0.62, fa * 0.92))
-
-	# 8. Hujan Pixel Tropis + Riak Tetesan di Tanah!
+	# 6. Hujan Pixel Tropis + Riak Tetesan di Tanah!
 	if is_rain:
 		var focus := _petani.position if is_instance_valid(_petani) else Vector2(576.0, 336.0)
 		var active_drops := max_rain_drops if is_heavy else int(max_rain_drops * 0.55)
-		var drop_col := Color(0.76, 0.90, 1.0, 0.58 if is_heavy else 0.46)
+		var drop_col := Color(0.76, 0.90, 1.0, 0.62 if is_heavy else 0.48)
 		var dx_ratio := -0.28 if is_heavy else -0.20
 
 		for i in range(active_drops):
@@ -386,5 +610,5 @@ func _draw() -> void:
 			var spos: Vector2 = (sp["pos"] as Vector2).snapped(Vector2(2.0, 2.0))
 			var rw := roundf((4.0 + u * 10.0) * 0.5) * 2.0
 			var rh := roundf((2.0 + u * 4.0) * 0.5) * 2.0
-			var sa := (1.0 - u) * 0.55
+			var sa := (1.0 - u) * 0.58
 			draw_rect(Rect2(spos - Vector2(rw * 0.5, rh * 0.5), Vector2(rw, rh)), Color(0.84, 0.94, 1.0, sa), false, 2.0)

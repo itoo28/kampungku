@@ -22,6 +22,7 @@ const TV_MESSAGES: Array[String] = [
 var _near_spot: String = ""
 var _tv_idx: int = 0
 var _hint_holder: Node2D = null
+var _hint_panel: PanelContainer = null
 var _hint_label: Label = null
 var _toast_holder: Node2D = null
 var _toast_panel: PanelContainer = null
@@ -48,7 +49,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if _hint_holder and _hint_holder.visible:
-		_hint_holder.position.y = _get_spot_hint_pos(_near_spot).y + sin(Time.get_ticks_msec() * 0.007) * 3.0
+		_hint_holder.position.y = _get_spot_hint_pos(_near_spot).y + sin(Time.get_ticks_msec() * 0.007) * 2.5
 
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
@@ -58,6 +59,8 @@ func _process(delta: float) -> void:
 			tw.tween_callback(func():
 				if _toast_timer <= 0.0 and _toast_holder:
 					_toast_holder.visible = false
+					if not _near_spot.is_empty() and _hint_holder:
+						_hint_holder.visible = true
 			)
 
 
@@ -106,20 +109,68 @@ func _trigger_spot_interaction(spot: String) -> void:
 	var sfx: SfxManager = scene.get_node_or_null("SfxManager") as SfxManager if scene else null
 	var tw_mgr: TimeWeatherManager = scene.get_node_or_null("TimeWeatherManager") as TimeWeatherManager if scene else null
 	var int_mgr: InteriorManager = scene.get_node_or_null("InteriorManager") as InteriorManager if scene else null
+	var econ_mgr: Node = scene.get_node_or_null("EconomyManager") if scene else null
+	var save_mgr: Node = scene.get_node_or_null("SaveManager") if scene else null
+	var summary_ui: Node = scene.get_node_or_null("DailySummaryUI") if scene else null
 
 	match spot:
 		"kasur":
 			if sfx:
 				sfx.play("harvest_pop", -4.0, 0.03)
 			if tw_mgr and int_mgr and not int_mgr.is_transitioning:
-				int_mgr.perform_sleep_transition(func():
-					tw_mgr.sleep_until_morning()
-					_show_toast(
-						Vector2(148.0, 32.0),
-						"Selamat pagi! %s (Hari %d)\nCuaca hari ini: %s" % [tw_mgr.get_day_name(), tw_mgr.day_number, tw_mgr.get_weather_name()],
-						3.8
-					)
-				, "SELAMAT PAGI!")
+				if summary_ui and summary_ui.has_method("show_summary"):
+					var on_midnight := func():
+						var old_day := tw_mgr.day_number
+						var old_day_name := tw_mgr.get_day_name()
+						var summary: Dictionary = econ_mgr.call("get_daily_summary", old_day, old_day_name) if (econ_mgr and econ_mgr.has_method("get_daily_summary")) else {
+							"day_number": old_day,
+							"day_name": old_day_name,
+							"earnings": 0,
+							"spent": 0,
+							"net_profit": 0,
+							"balance": 0,
+							"sold_items": {},
+							"bought_items": {},
+							"harvested_items": {},
+						}
+						var ladang_node: Ladang = scene.get_node_or_null("Ladang") as Ladang if scene else null
+						if ladang_node and ladang_node.has_method("advance_overnight_growth"):
+							ladang_node.advance_overnight_growth()
+						tw_mgr.sleep_until_morning()
+						if econ_mgr and econ_mgr.has_method("reset_daily_stats"):
+							econ_mgr.call("reset_daily_stats")
+						var auto_saved := bool(save_mgr.call("save_game", "auto")) if (save_mgr and save_mgr.has_method("save_game")) else false
+						summary_ui.call(
+							"show_summary",
+							summary,
+							tw_mgr.day_number,
+							tw_mgr.get_day_name(),
+							tw_mgr.get_weather_name(),
+							auto_saved
+						)
+					var on_wake := func():
+						_show_toast(
+							Vector2(148.0, 32.0),
+							"Selamat pagi! %s (Hari %d)\nCuaca hari ini: %s" % [tw_mgr.get_day_name(), tw_mgr.day_number, tw_mgr.get_weather_name()],
+							3.8
+						)
+					int_mgr.perform_sleep_with_summary(on_midnight, summary_ui, on_wake, "SELAMAT PAGI!")
+				else:
+					var on_simple_midnight := func():
+						var ladang_node: Ladang = scene.get_node_or_null("Ladang") as Ladang if scene else null
+						if ladang_node and ladang_node.has_method("advance_overnight_growth"):
+							ladang_node.advance_overnight_growth()
+						tw_mgr.sleep_until_morning()
+						if econ_mgr and econ_mgr.has_method("reset_daily_stats"):
+							econ_mgr.call("reset_daily_stats")
+						if save_mgr and save_mgr.has_method("save_game"):
+							save_mgr.call("save_game", "auto")
+						_show_toast(
+							Vector2(148.0, 32.0),
+							"Selamat pagi! %s (Hari %d)\nCuaca hari ini: %s" % [tw_mgr.get_day_name(), tw_mgr.day_number, tw_mgr.get_weather_name()],
+							3.8
+						)
+					int_mgr.perform_sleep_transition(on_simple_midnight, "SELAMAT PAGI!")
 			else:
 				_show_toast(Vector2(138.0, 32.0), "Rebahan sebentar di kasur...\nTenaga & semangat segar kembali!", 3.2)
 		"lemari":
@@ -189,43 +240,61 @@ func _get_spot_hint_text(spot: String) -> String:
 
 func _build_home_ui() -> void:
 	_hint_holder = Node2D.new()
-	_hint_holder.z_index = 42
+	_hint_holder.z_index = 110
+	_hint_holder.z_as_relative = false
 	_hint_holder.visible = false
 	add_child(_hint_holder)
 
+	_hint_panel = PanelContainer.new()
+	_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hint_sb := StyleBoxFlat.new()
+	hint_sb.bg_color = Color(0.28, 0.16, 0.08, 0.94)
+	hint_sb.border_color = Color(0.96, 0.80, 0.38, 1.0)
+	hint_sb.border_width_left = 2
+	hint_sb.border_width_top = 2
+	hint_sb.border_width_right = 2
+	hint_sb.border_width_bottom = 3
+	hint_sb.anti_aliasing = false
+	hint_sb.content_margin_left = 10
+	hint_sb.content_margin_right = 10
+	hint_sb.content_margin_top = 4
+	hint_sb.content_margin_bottom = 4
+	_hint_panel.add_theme_stylebox_override("panel", hint_sb)
+	_hint_holder.add_child(_hint_panel)
+
 	_hint_label = Label.new()
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint_label.position = Vector2(-80.0, -14.0)
-	_hint_label.custom_minimum_size = Vector2(160.0, 24.0)
+	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint_label.add_theme_font_size_override("font_size", 12)
-	_hint_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.68))
-	_hint_label.add_theme_color_override("font_outline_color", Color(0.18, 0.09, 0.04))
+	_hint_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72))
+	_hint_label.add_theme_color_override("font_outline_color", Color(0.14, 0.07, 0.04))
 	_hint_label.add_theme_constant_override("outline_size", 3)
-	_hint_holder.add_child(_hint_label)
+	_hint_panel.add_child(_hint_label)
 
 	_toast_holder = Node2D.new()
-	_toast_holder.z_index = 46
+	_toast_holder.z_index = 120
+	_toast_holder.z_as_relative = false
 	_toast_holder.visible = false
 	add_child(_toast_holder)
 
 	_toast_panel = PanelContainer.new()
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.99, 0.96, 0.89, 0.96)
+	style.bg_color = Color(0.99, 0.96, 0.89, 0.97)
 	style.border_color = Color(0.45, 0.25, 0.12, 1.0)
 	style.border_width_left = 2
 	style.border_width_top = 2
 	style.border_width_right = 2
 	style.border_width_bottom = 3
-	style.corner_radius_top_left = 2
-	style.corner_radius_top_right = 2
-	style.corner_radius_bottom_left = 2
-	style.corner_radius_bottom_right = 2
+	style.corner_radius_top_left = 3
+	style.corner_radius_top_right = 3
+	style.corner_radius_bottom_left = 3
+	style.corner_radius_bottom_right = 3
 	style.anti_aliasing = false
 	style.content_margin_left = 12
 	style.content_margin_right = 12
-	style.content_margin_top = 7
-	style.content_margin_bottom = 7
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
 	_toast_panel.add_theme_stylebox_override("panel", style)
 	_toast_holder.add_child(_toast_panel)
 
@@ -240,11 +309,19 @@ func _build_home_ui() -> void:
 func _show_toast(pos: Vector2, msg: String, duration: float = 3.0) -> void:
 	if not _toast_holder or not _toast_label or not _toast_panel:
 		return
-	_toast_holder.position = pos
+	if _hint_holder:
+		_hint_holder.visible = false
+
 	_toast_label.text = msg
 	var min_sz := _toast_panel.get_combined_minimum_size()
 	_toast_panel.size = min_sz
 	_toast_panel.position = Vector2(-min_sz.x * 0.5, -min_sz.y)
+
+	# Jaga agar toast tidak terpotong dinding kiri, kanan, atau atas ruangan rumah
+	var half_w := min_sz.x * 0.5 + 14.0
+	var clamped_x := clampf(pos.x, half_w, 768.0 - half_w)
+	var clamped_y := maxf(min_sz.y - 110.0, pos.y)
+	_toast_holder.position = Vector2(clamped_x, clamped_y)
 
 	_toast_holder.visible = true
 	_toast_holder.modulate.a = 0.0
@@ -264,10 +341,15 @@ func _on_zone_entered(body: Node2D, spot: String) -> void:
 	if not _is_player(body):
 		return
 	_near_spot = spot
-	if _hint_holder and _hint_label:
+	if _hint_holder and _hint_label and _hint_panel:
 		_hint_label.text = _get_spot_hint_text(spot)
-		_hint_holder.position = _get_spot_hint_pos(spot)
-		_hint_holder.visible = true
+		var min_sz := _hint_panel.get_combined_minimum_size()
+		_hint_panel.size = min_sz
+		_hint_panel.position = Vector2(-min_sz.x * 0.5, -min_sz.y)
+		var base_pos := _get_spot_hint_pos(spot)
+		var half_w := min_sz.x * 0.5 + 12.0
+		_hint_holder.position = Vector2(clampf(base_pos.x, half_w, 768.0 - half_w), base_pos.y)
+		_hint_holder.visible = (_toast_timer <= 0.0)
 
 
 func _on_zone_exited(body: Node2D, spot: String) -> void:

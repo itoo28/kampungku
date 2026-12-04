@@ -311,7 +311,7 @@ position = Vector2(480, 488)
 [node name="PintuKeluar" type="Area2D" parent="."]
 position = Vector2(480, 550)
 script = ExtResource("2_door_script")
-door_id = "alfamart_keluar"
+door_id = "betamart_keluar"
 is_exit_door = true
 target_scene_path = ""
 location_title = "KAMPUNGKU"

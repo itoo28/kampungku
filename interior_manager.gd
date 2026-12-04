@@ -35,6 +35,7 @@ var _return_facing: Vector2 = Vector2.DOWN
 
 var _fade_layer: CanvasLayer = null
 var _fade_rect: ColorRect = null
+var _banner_center: CenterContainer = null
 var _banner_panel: PanelContainer = null
 var _banner_label: Label = null
 var _banner_tween: Tween = null
@@ -91,12 +92,12 @@ func _build_transition_overlay() -> void:
 	banner_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade_layer.add_child(banner_anchor)
 
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	center.offset_top = 16.0
-	center.offset_bottom = 60.0
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	banner_anchor.add_child(center)
+	_banner_center = CenterContainer.new()
+	_banner_center.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_banner_center.offset_top = 16.0
+	_banner_center.offset_bottom = 60.0
+	_banner_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner_anchor.add_child(_banner_center)
 
 	_banner_panel = PanelContainer.new()
 	_banner_panel.visible = false
@@ -119,7 +120,7 @@ func _build_transition_overlay() -> void:
 	style.content_margin_top = 6
 	style.content_margin_bottom = 6
 	_banner_panel.add_theme_stylebox_override("panel", style)
-	center.add_child(_banner_panel)
+	_banner_center.add_child(_banner_panel)
 
 	_banner_label = Label.new()
 	_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -169,9 +170,12 @@ func enter_interior(door: BuildingDoor) -> void:
 	_return_world_pos = door.get_return_world_position()
 	_return_facing = door.return_facing
 
-	# Tutup kotak tas jika sedang terbuka
+	# Tutup kotak tas atau toko jika sedang terbuka
 	if _loadout_ui and _loadout_ui.is_storage_open:
 		_loadout_ui.toggle_storage_panel()
+	var shop_ui := _root_scene.get_node_or_null("ShopUI")
+	if shop_ui and shop_ui.get("is_open") == true and shop_ui.has_method("close_shop"):
+		shop_ui.call("close_shop")
 
 	if _petani.has_method("set_transition_locked"):
 		_petani.set_transition_locked(true)
@@ -273,6 +277,9 @@ func exit_interior(exit_door: BuildingDoor) -> void:
 
 	if _loadout_ui and _loadout_ui.is_storage_open:
 		_loadout_ui.toggle_storage_panel()
+	var shop_ui := _root_scene.get_node_or_null("ShopUI")
+	if shop_ui and shop_ui.get("is_open") == true and shop_ui.has_method("close_shop"):
+		shop_ui.call("close_shop")
 
 	if _petani.has_method("set_transition_locked"):
 		_petani.set_transition_locked(true)
@@ -348,6 +355,24 @@ func _fade_to(target_alpha: float, duration: float) -> void:
 		_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+func get_safe_exterior_position() -> Vector2:
+	if is_in_interior:
+		return _return_world_pos
+	if _petani:
+		return _petani.global_position
+	return _return_world_pos
+
+
+func get_safe_exterior_facing() -> Vector2:
+	if is_in_interior:
+		return _return_facing
+	if _petani:
+		var f = _petani.get("facing_direction")
+		if f is Vector2 and f.length_squared() > 0.01:
+			return f
+	return Vector2.DOWN
+
+
 func perform_sleep_transition(on_midnight: Callable, wake_banner: String = "") -> void:
 	if is_transitioning:
 		return
@@ -368,9 +393,43 @@ func perform_sleep_transition(on_midnight: Callable, wake_banner: String = "") -
 		_show_location_banner(wake_banner, Color(0.45, 0.25, 0.12, 0.95))
 
 
+func perform_sleep_with_summary(on_midnight: Callable, summary_ui: Node, on_wake: Callable = Callable(), wake_banner: String = "") -> void:
+	if is_transitioning:
+		return
+	is_transitioning = true
+	if _loadout_ui and _loadout_ui.is_storage_open:
+		_loadout_ui.toggle_storage_panel()
+	if _petani and _petani.has_method("set_transition_locked"):
+		_petani.set_transition_locked(true)
+
+	await _fade_to(1.0, 0.35)
+	if on_midnight.is_valid():
+		on_midnight.call()
+
+	if summary_ui and summary_ui.get("is_open") == true and summary_ui.has_signal("summary_closed"):
+		await summary_ui.summary_closed
+	else:
+		await get_tree().create_timer(0.25).timeout
+
+	await _fade_to(0.0, 0.35)
+
+	if _petani and _petani.has_method("set_transition_locked"):
+		_petani.set_transition_locked(false)
+	is_transitioning = false
+	if on_wake.is_valid():
+		on_wake.call()
+	if not wake_banner.is_empty():
+		_show_location_banner(wake_banner, Color(0.45, 0.25, 0.12, 0.95))
+
+
 func _show_location_banner(title: String, bg_color: Color) -> void:
 	if not _banner_panel or not _banner_label:
 		return
+	if _banner_center:
+		var vp_w := get_viewport().get_visible_rect().size.x
+		var top_y := 118.0 if vp_w < 880.0 else 16.0
+		_banner_center.offset_top = top_y
+		_banner_center.offset_bottom = top_y + 44.0
 	var sb := _banner_panel.get_theme_stylebox("panel")
 	if sb is StyleBoxFlat:
 		(sb as StyleBoxFlat).bg_color = bg_color

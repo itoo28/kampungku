@@ -7,8 +7,8 @@ class_name BuildingDoor
 @export var door_id: String = "indomaret_masuk"
 @export var is_exit_door: bool = false
 @export var target_scene_path: String = "res://indomaret_interior.tscn"
-@export var location_title: String = "INDOMARET KAMPUNG"
-@export var prompt_text: String = "Masuk Indomaret"
+@export var location_title: String = "INDO MARKET"
+@export var prompt_text: String = "Masuk Indo Market"
 @export var prompt_subtext: String = "Klik / Tap Pintu"
 @export var badge_color: Color = Color(0.08, 0.28, 0.66, 0.94)
 @export var badge_border_color: Color = Color(0.99, 0.82, 0.24, 1.0)
@@ -65,14 +65,19 @@ func _build_prompt_badge() -> void:
 	_prompt_holder = Node2D.new()
 	_prompt_holder.name = "DoorPromptBadge"
 	_prompt_holder.position = prompt_offset
-	_prompt_holder.z_index = 45
+	_prompt_holder.z_index = 110
+	_prompt_holder.z_as_relative = false
 	_prompt_holder.visible = false
 	_prompt_holder.scale = Vector2(0.85, 0.85)
 	_prompt_holder.modulate.a = 0.0
 	add_child(_prompt_holder)
 
+	var unshaded_mat := CanvasItemMaterial.new()
+	unshaded_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+
 	_prompt_panel = PanelContainer.new()
 	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_panel.material = unshaded_mat
 
 	var style := StyleBoxFlat.new()
 	if is_exit_door and badge_color == Color(0.08, 0.28, 0.66, 0.94):
@@ -107,6 +112,7 @@ func _build_prompt_badge() -> void:
 	_prompt_title_lbl = Label.new()
 	_prompt_title_lbl.text = prompt_text
 	_prompt_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_title_lbl.material = unshaded_mat
 	_prompt_title_lbl.add_theme_font_size_override("font_size", 12)
 	_prompt_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.98, 0.90))
 	_prompt_title_lbl.add_theme_color_override("font_outline_color", Color(0.10, 0.06, 0.08))
@@ -118,6 +124,7 @@ func _build_prompt_badge() -> void:
 		_prompt_sub_lbl = Label.new()
 		_prompt_sub_lbl.text = prompt_subtext
 		_prompt_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_prompt_sub_lbl.material = unshaded_mat
 		_prompt_sub_lbl.add_theme_font_size_override("font_size", 12)
 		_prompt_sub_lbl.add_theme_color_override("font_color", Color(1.0, 0.91, 0.45))
 		_prompt_sub_lbl.add_theme_color_override("font_outline_color", Color(0.10, 0.06, 0.08))
@@ -261,14 +268,19 @@ func show_too_far_hint() -> void:
 		sfx.play("ui_click", -6.0, 0.04)
 
 	var hint := Label.new()
+	var hint_mat := CanvasItemMaterial.new()
+	hint_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	hint.material = hint_mat
 	hint.text = "Mendekat ke depan pintu dulu!"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.z_index = 50
+	hint.custom_minimum_size = Vector2(240.0, 24.0)
+	hint.z_index = 125
+	hint.z_as_relative = false
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", Color(1.0, 0.95, 0.72))
 	hint.add_theme_color_override("font_outline_color", Color(0.11, 0.08, 0.14))
 	hint.add_theme_constant_override("outline_size", 4)
-	hint.position = prompt_offset + Vector2(-95.0, -10.0)
+	hint.position = prompt_offset + Vector2(-120.0, -14.0)
 	add_child(hint)
 
 	var tw := hint.create_tween()

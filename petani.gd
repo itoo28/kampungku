@@ -17,6 +17,9 @@ extends CharacterBody2D
 @export var sfx_node: NodePath = ^"../../SfxManager"
 @export var loadout_ui_node: NodePath = ^"../../LoadoutUI"
 @export var time_weather_hud_node: NodePath = ^"../../TimeWeatherHUD"
+@export var shop_ui_node: NodePath = ^"../../ShopUI"
+@export var daily_summary_ui_node: NodePath = ^"../../DailySummaryUI"
+@export var save_manager_node: NodePath = ^"../../SaveManager"
 @export var interaction_offset: Vector2 = Vector2.ZERO
 @export var interaction_distance: float = 56.0
 @export var footstep_interval: float = 0.27
@@ -57,6 +60,9 @@ var _footstep_timer: float = 0.0
 @onready var sfx: SfxManager = get_node_or_null(sfx_node) as SfxManager
 @onready var loadout_ui: LoadoutUI = get_node_or_null(loadout_ui_node) as LoadoutUI
 @onready var time_weather_hud: TimeWeatherHUD = get_node_or_null(time_weather_hud_node) as TimeWeatherHUD
+@onready var shop_ui: CanvasLayer = get_node_or_null(shop_ui_node) as CanvasLayer
+@onready var daily_summary_ui: CanvasLayer = get_node_or_null(daily_summary_ui_node) as CanvasLayer
+@onready var save_manager: Node = get_node_or_null(save_manager_node)
 
 signal cangkul_dilakukan(target_coords: Vector2i)
 signal aksi_ladang_dilakukan(action_type: String, target_coords: Vector2i)
@@ -83,17 +89,39 @@ func _ready() -> void:
 		loadout_ui = root_parent.get_node_or_null("LoadoutUI") as LoadoutUI
 	if not time_weather_hud and root_parent:
 		time_weather_hud = root_parent.get_node_or_null("TimeWeatherHUD") as TimeWeatherHUD
+	if not shop_ui and root_parent:
+		shop_ui = root_parent.get_node_or_null("ShopUI") as CanvasLayer
+	if not daily_summary_ui and root_parent:
+		daily_summary_ui = root_parent.get_node_or_null("DailySummaryUI") as CanvasLayer
+	if not save_manager and root_parent:
+		save_manager = root_parent.get_node_or_null("SaveManager")
 
 	_update_selector()
 
 
+func _is_modal_blocking() -> bool:
+	if shop_ui and shop_ui.get("is_open") == true:
+		return true
+	if daily_summary_ui and daily_summary_ui.get("is_open") == true:
+		return true
+	return false
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if is_transition_locked:
+	if is_transition_locked or _is_modal_blocking():
 		return
 
-	# Shortcut desktop pilih slot Hotbar (1-6) & buka Kotak Loadout (I / Tab / B)
+	# Shortcut desktop pilih slot Hotbar (1-6), buka Kotak Loadout (I / Tab / B), Tutup (Esc), & Simpan (F5)
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode >= KEY_1 and event.keycode <= KEY_6 and inventory:
+		if event.keycode == KEY_ESCAPE and loadout_ui and loadout_ui.is_storage_open:
+			loadout_ui.toggle_storage_panel()
+			get_viewport().set_input_as_handled()
+			return
+		elif event.keycode == KEY_F5 and save_manager and save_manager.has_method("save_game"):
+			save_manager.call("save_game", "manual")
+			get_viewport().set_input_as_handled()
+			return
+		elif event.keycode >= KEY_1 and event.keycode <= KEY_6 and inventory:
 			inventory.select_slot(event.keycode - KEY_1)
 			if sfx:
 				sfx.play("ui_click", -3.0, 0.05)
@@ -154,7 +182,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if is_transition_locked:
+	if is_transition_locked or _is_modal_blocking():
+		_reset_touch()
 		velocity = Vector2.ZERO
 		_play_animation("idle", facing_direction)
 		return
@@ -255,6 +284,10 @@ func _begin_touch(index: int, pos: Vector2, is_screen: bool) -> void:
 
 
 func _is_point_over_any_ui(screen_pos: Vector2) -> bool:
+	if shop_ui and shop_ui.has_method("is_point_over_ui") and shop_ui.call("is_point_over_ui", screen_pos) == true:
+		return true
+	if daily_summary_ui and daily_summary_ui.has_method("is_point_over_ui") and daily_summary_ui.call("is_point_over_ui", screen_pos) == true:
+		return true
 	if loadout_ui and loadout_ui.is_point_over_ui(screen_pos):
 		return true
 	if time_weather_hud and time_weather_hud.is_point_over_ui(screen_pos):
@@ -442,6 +475,8 @@ func _is_action_valid_for_selected_item(coords: Vector2i, exclude_list: Array[RI
 		return ladang.can_water_tile(coords)
 	elif item_id.begins_with("benih_"):
 		return ladang.can_plant_tile(coords)
+	elif inventory and String(inventory.get_item_def(item_id).get("type", "")) == "fertilizer":
+		return ladang.can_fertilize_tile(coords)
 	return false
 
 
@@ -525,8 +560,44 @@ func lakukan_aksi_petak(custom_target_pos: Variant = null) -> void:
 	elif item_type == "seed":
 		var crop_id: String = def.get("crop_id", "")
 		_play_plant_animation(dir, coords, tile_center, crop_id)
+	elif item_type == "fertilizer":
+		_play_fertilize_animation(dir, coords, tile_center)
 	else:
 		_play_simple_denied(tile_center)
+
+
+func _play_fertilize_animation(dir: Vector2, coords: Vector2i, tile_center: Vector2) -> void:
+	if not ladang or not ladang.can_fertilize_tile(coords):
+		_play_simple_denied(tile_center)
+		return
+
+	var dir_suffix := _get_direction_suffix(dir)
+	var hoe_anim := "hoe_" + dir_suffix
+	if animated_sprite and animated_sprite.sprite_frames and animated_sprite.sprite_frames.has_animation(hoe_anim):
+		animated_sprite.animation = hoe_anim
+		animated_sprite.stop()
+		animated_sprite.frame = 1
+
+	var tw := create_tween()
+	tw.tween_property(animated_sprite, "position", _sprite_base_pos + Vector2(0, 5.0), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(animated_sprite, "scale", Vector2(1.06, 0.94), 0.08)
+	tw.tween_callback(func():
+		if ladang and ladang.fertilize_tile(coords):
+			if inventory:
+				inventory.consume_from_slot(inventory.selected_slot, 1)
+			if sfx:
+				sfx.play("harvest_pop", -2.0, 0.07)
+			_spawn_sparkle_fx(tile_center, Color(0.55, 1.0, 0.52), 8)
+			_spawn_floating_text(tile_center + Vector2(0, -18), "Pupuk! +1 Tahap")
+			aksi_ladang_dilakukan.emit("fertilize", coords)
+	)
+	tw.tween_property(animated_sprite, "position", _sprite_base_pos, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(animated_sprite, "scale", Vector2.ONE, 0.10)
+	tw.tween_callback(func():
+		is_acting = false
+		_play_animation("idle", dir)
+		_update_selector()
+	)
 
 
 func _play_plant_animation(dir: Vector2, coords: Vector2i, tile_center: Vector2, crop_id: String) -> void:
@@ -945,9 +1016,16 @@ func _spawn_sparkle_fx(world_center: Vector2, tint: Color, count: int) -> void:
 func _spawn_floating_text(world_pos: Vector2, text_str: String) -> void:
 	var fx_parent: Node = get_parent() if get_parent() else self
 	var lbl := Label.new()
+	var unshaded := CanvasItemMaterial.new()
+	unshaded.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	lbl.material = unshaded
 	lbl.text = text_str
-	lbl.global_position = world_pos - Vector2(44, 12)
-	lbl.z_index = 10
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.custom_minimum_size = Vector2(180.0, 24.0)
+	lbl.global_position = world_pos - Vector2(90.0, 14.0)
+	lbl.z_index = 115
+	lbl.z_as_relative = false
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.add_theme_font_size_override("font_size", 12)
 	lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.42))
 	lbl.add_theme_color_override("font_outline_color", Color(0.11, 0.08, 0.11))

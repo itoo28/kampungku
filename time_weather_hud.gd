@@ -48,7 +48,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not time_weather:
+	if not time_weather or time_weather.is_paused:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_T:
@@ -77,24 +77,25 @@ func _build_ui() -> void:
 	_panel.patch_margin_bottom = 14
 	_panel.offset_left = 12.0
 	_panel.offset_top = 12.0
-	_panel.offset_right = 248.0
-	_panel.offset_bottom = 104.0
+	_panel.offset_right = 316.0
+	_panel.offset_bottom = 114.0
+	_panel.clip_contents = true
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	root_ctrl.add_child(_panel)
 
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hbox.offset_left = 12.0
-	hbox.offset_right = -12.0
-	hbox.offset_top = 10.0
-	hbox.offset_bottom = -10.0
+	hbox.offset_left = 14.0
+	hbox.offset_right = -14.0
+	hbox.offset_top = 12.0
+	hbox.offset_bottom = -12.0
 	hbox.add_theme_constant_override("separation", 10)
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(hbox)
 
 	# Kotak Ikon Cuaca / Bulan Pixel
 	var icon_box := PanelContainer.new()
-	icon_box.custom_minimum_size = Vector2(54.0, 54.0)
+	icon_box.custom_minimum_size = Vector2(56.0, 56.0)
 	icon_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var icon_style := StyleBoxFlat.new()
@@ -168,10 +169,10 @@ func _build_ui() -> void:
 	_controls_row = HBoxContainer.new()
 	_controls_row.name = "TimeWeatherControls"
 	_controls_row.offset_left = 14.0
-	_controls_row.offset_top = 108.0
-	_controls_row.offset_right = 246.0
-	_controls_row.offset_bottom = 136.0
-	_controls_row.add_theme_constant_override("separation", 6)
+	_controls_row.offset_top = 118.0
+	_controls_row.offset_right = 314.0
+	_controls_row.offset_bottom = 148.0
+	_controls_row.add_theme_constant_override("separation", 8)
 	_controls_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_ctrl.add_child(_controls_row)
 
@@ -240,7 +241,10 @@ func _refresh_display() -> void:
 
 	if _weather_label:
 		var w_name := time_weather.get_weather_name()
-		_weather_label.text = "%s · Auto Siram" % w_name if time_weather.is_raining() else w_name
+		if time_weather.is_raining():
+			_weather_label.text = "%s · Siram" % w_name if w_name.length() > 6 else "%s · Auto Siram" % w_name
+		else:
+			_weather_label.text = w_name
 		if time_weather.is_raining():
 			_weather_label.add_theme_color_override("font_color", Color(0.09, 0.34, 0.54))
 		else:

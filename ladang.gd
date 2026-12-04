@@ -57,13 +57,22 @@ const CROP_DEFS: Dictionary = {
 	Rect2i(11, 12, 6, 4)
 ]
 
-# Area terlarang tambahan (jalan batu, tangga, tebing) agar tidak pernah tertimpa cangkul
+# Area jalan batu/jembatan desa untuk SFX langkah & pencegahan cangkul
+@export var road_world_rects: Array[Rect2] = [
+	Rect2(512.0, -1024.0, 128.0, 3072.0),   # JalanUtamaV, TanggaBatu, & JembatanUtama
+	Rect2(-1280.0, 256.0, 3712.0, 128.0),   # JalanUtamaH (diperluas barat-timur)
+	Rect2(-1280.0, -256.0, 3712.0, 128.0),  # JalanUtaraH (diperluas barat-timur)
+	Rect2(-640.0, -768.0, 2432.0, 128.0),   # JalanBalaiH (Alun-alun Balai Desa utara)
+	Rect2(-640.0, -768.0, 128.0, 2816.0),   # JalanBaratV, TanggaBatuBarat, & JembatanBarat
+	Rect2(1664.0, -768.0, 128.0, 2816.0),   # JalanTimurV, TanggaBatuTimur, & JembatanTimur
+	Rect2(-512.0, 896.0, 1024.0, 128.0),    # JalanKiriSawah (terhubung ke JalanBaratV)
+	Rect2(-640.0, 1792.0, 2432.0, 128.0),   # JalanSungaiH (Seberang Kali Desa selatan)
+]
+
+# Area terlarang tambahan (tebing, sungai) agar tidak pernah tertimpa cangkul
 @export var blocked_world_rects: Array[Rect2] = [
-	Rect2(512.0, -1024.0, 128.0, 2688.0), # JalanUtamaV & TanggaBatu
-	Rect2(-512.0, 256.0, 2176.0, 128.0),  # JalanUtamaH
-	Rect2(-512.0, -256.0, 2176.0, 128.0), # JalanUtaraH
-	Rect2(128.0, 896.0, 384.0, 128.0),    # JalanKiriSawah
-	Rect2(-512.0, 640.0, 2176.0, 64.0)    # TebingKiri & TebingKanan
+	Rect2(-1280.0, 640.0, 3712.0, 64.0),    # Tebing terasering utara-selatan
+	Rect2(-1408.0, 1472.0, 3968.0, 128.0),  # Kali Desa selatan
 ]
 
 # Dictionary penyimpan data ladang: Vector2i -> Dictionary
@@ -204,8 +213,8 @@ func is_near_farmable_zone(coords: Vector2i, margin: int = 2) -> bool:
 
 
 func is_point_on_road(world_pos: Vector2) -> bool:
-	for i in range(mini(4, blocked_world_rects.size())):
-		if blocked_world_rects[i].has_point(world_pos):
+	for r in road_world_rects:
+		if r.has_point(world_pos):
 			return true
 	return false
 
@@ -213,6 +222,10 @@ func is_point_on_road(world_pos: Vector2) -> bool:
 func is_tile_blocked_by_world(coords: Vector2i, exclude_rids: Array[RID] = []) -> bool:
 	var center: Vector2 = get_tile_center_from_coords(coords)
 	var tile_rect := Rect2(center - Vector2(TILE_SIZE_PX * 0.45, TILE_SIZE_PX * 0.45), Vector2(TILE_SIZE_PX * 0.9, TILE_SIZE_PX * 0.9))
+
+	for r in road_world_rects:
+		if tile_rect.intersects(r):
+			return true
 
 	for blocked in blocked_world_rects:
 		if tile_rect.intersects(blocked):
@@ -252,6 +265,12 @@ func can_plant_tile(coords: Vector2i) -> bool:
 
 func can_water_tile(coords: Vector2i) -> bool:
 	return is_tilled(coords)
+
+
+func can_fertilize_tile(coords: Vector2i) -> bool:
+	if not has_crop(coords):
+		return false
+	return int(ladang_data[coords].get("growth_stage", 0)) < MAX_GROWTH_STAGE
 
 
 func can_harvest(coords: Vector2i) -> bool:
@@ -323,6 +342,47 @@ func water_all_tilled_tiles() -> int:
 	return count
 
 
+func fertilize_tile(coords: Vector2i) -> bool:
+	if not can_fertilize_tile(coords):
+		tile_ditolak.emit(coords)
+		return false
+
+	var info: Dictionary = ladang_data[coords]
+	var crop_id: String = String(info["crop"])
+	var next_stage := mini(MAX_GROWTH_STAGE, int(info.get("growth_stage", 0)) + 1)
+	info["growth_stage"] = next_stage
+	info["growth_timer"] = 0.0
+	info["watered"] = true
+	set_cell(coords, SOURCE_ID_WET_TILLED, ATLAS_COORDS_TILLED)
+	_update_crop_visual(coords, true)
+	tile_disiram.emit(coords)
+	tanaman_tumbuh.emit(coords, crop_id, next_stage)
+	return true
+
+
+func advance_overnight_growth() -> int:
+	## Dipanggil saat petani tidur hingga pagi: tanaman yang sudah disiram tumbuh +1 tahap
+	## dan tanah kembali mengering (akan tersiram otomatis lagi jika pagi harinya hujan).
+	var grown_count := 0
+	for coords in ladang_data.keys():
+		var info: Dictionary = ladang_data[coords]
+		var was_watered := bool(info.get("watered", false))
+		var crop_id = info.get("crop", null)
+		if crop_id != null:
+			var stage := int(info.get("growth_stage", 0))
+			if was_watered and stage < MAX_GROWTH_STAGE:
+				stage = mini(MAX_GROWTH_STAGE, stage + 1)
+				info["growth_stage"] = stage
+				info["growth_timer"] = 0.0
+				grown_count += 1
+				_update_crop_visual(coords, false)
+				tanaman_tumbuh.emit(coords, String(crop_id), stage)
+		if was_watered:
+			info["watered"] = false
+			set_cell(coords, SOURCE_ID_TILLED, ATLAS_COORDS_TILLED)
+	return grown_count
+
+
 func harvest_crop(coords: Vector2i) -> Dictionary:
 	if not can_harvest(coords):
 		return {}
@@ -371,7 +431,10 @@ func _update_crop_visual(coords: Vector2i, animate_pop: bool = false) -> void:
 		spr.z_index = 0
 		var parent_node: Node2D = _crop_container if _crop_container else self
 		parent_node.add_child(spr)
-		spr.global_position = world_root
+		if parent_node.is_inside_tree():
+			spr.global_position = world_root
+		else:
+			spr.position = world_root
 		_crop_sprites[coords] = spr
 
 	spr.texture = tex_arr[stage]
@@ -386,3 +449,62 @@ func _update_crop_visual(coords: Vector2i, animate_pop: bool = false) -> void:
 
 func get_tile_info(coords: Vector2i) -> Dictionary:
 	return ladang_data.get(coords, {})
+
+
+func serialize() -> Array:
+	var out: Array = []
+	for coords in ladang_data.keys():
+		var info: Dictionary = ladang_data[coords]
+		out.append({
+			"x": coords.x,
+			"y": coords.y,
+			"state": String(info.get("state", "tilled")),
+			"watered": bool(info.get("watered", false)),
+			"crop": info.get("crop", null),
+			"growth_stage": int(info.get("growth_stage", 0)),
+			"growth_timer": float(info.get("growth_timer", 0.0)),
+		})
+	return out
+
+
+func deserialize(entries: Array) -> void:
+	# Bersihkan semua petak & sprite tanaman sebelumnya agar state tersinkronisasi penuh
+	for coords in _crop_sprites.keys():
+		var spr: Sprite2D = _crop_sprites[coords]
+		if is_instance_valid(spr):
+			spr.queue_free()
+	_crop_sprites.clear()
+	clear()
+	ladang_data.clear()
+
+	for raw in entries:
+		if not (raw is Dictionary):
+			continue
+		var entry: Dictionary = raw
+		var coords := Vector2i(int(entry.get("x", 0)), int(entry.get("y", 0)))
+		if not is_in_farmable_zone(coords):
+			continue
+
+		var state := String(entry.get("state", "tilled"))
+		if state != "tilled":
+			continue
+
+		var watered := bool(entry.get("watered", false))
+		var crop_val = entry.get("crop", null)
+		var crop_id: Variant = null
+		if crop_val is String and CROP_DEFS.has(crop_val):
+			crop_id = crop_val
+
+		var stage := clampi(int(entry.get("growth_stage", 0)), 0, MAX_GROWTH_STAGE) if crop_id != null else 0
+		var timer := maxf(0.0, float(entry.get("growth_timer", 0.0))) if crop_id != null else 0.0
+
+		ladang_data[coords] = {
+			"state": "tilled",
+			"watered": watered,
+			"crop": crop_id,
+			"growth_stage": stage,
+			"growth_timer": timer,
+		}
+		set_cell(coords, SOURCE_ID_WET_TILLED if watered else SOURCE_ID_TILLED, ATLAS_COORDS_TILLED)
+		if crop_id != null:
+			_update_crop_visual(coords, false)

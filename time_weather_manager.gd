@@ -21,18 +21,18 @@ const WEATHER_NAMES: Dictionary = {
 
 const RAIN_AMBIENT_PATH: String = "res://audio/sfx/rain_ambient.wav"
 
-# Keyframe rona cahaya 24 jam (jam -> Color modulate lembut, tetap terbaca jelas di layar HP)
+# Keyframe rona cahaya 24 jam (jam -> Color CanvasModulate lembut, tetap terbaca jelas & dramatis saat lampu menyala)
 const LIGHT_KEYFRAMES: Array[Dictionary] = [
-	{ "h": 0.0,  "c": Color(0.40, 0.46, 0.72, 1.0) },
-	{ "h": 4.5,  "c": Color(0.45, 0.50, 0.74, 1.0) },
+	{ "h": 0.0,  "c": Color(0.30, 0.36, 0.60, 1.0) },
+	{ "h": 4.5,  "c": Color(0.35, 0.40, 0.64, 1.0) },
 	{ "h": 6.0,  "c": Color(0.98, 0.85, 0.75, 1.0) },
 	{ "h": 7.5,  "c": Color(1.00, 0.96, 0.89, 1.0) },
 	{ "h": 12.0, "c": Color(1.00, 0.99, 0.95, 1.0) },
-	{ "h": 15.5, "c": Color(1.00, 0.91, 0.77, 1.0) },
-	{ "h": 17.5, "c": Color(0.94, 0.69, 0.55, 1.0) },
-	{ "h": 19.0, "c": Color(0.54, 0.52, 0.74, 1.0) },
-	{ "h": 20.5, "c": Color(0.40, 0.46, 0.72, 1.0) },
-	{ "h": 24.0, "c": Color(0.40, 0.46, 0.72, 1.0) },
+	{ "h": 15.5, "c": Color(1.00, 0.90, 0.75, 1.0) },
+	{ "h": 17.25, "c": Color(0.90, 0.64, 0.50, 1.0) },
+	{ "h": 18.75, "c": Color(0.45, 0.44, 0.68, 1.0) },
+	{ "h": 20.0, "c": Color(0.30, 0.36, 0.60, 1.0) },
+	{ "h": 24.0, "c": Color(0.30, 0.36, 0.60, 1.0) },
 ]
 
 @export var minutes_per_real_second: float = 2.5
@@ -63,10 +63,12 @@ var _last_emitted_minute: int = -1
 var _rain_water_timer: float = 0.0
 var _thunder_timer: float = 10.0
 var _midday_shift_done_day: int = -1
+var _pause_reasons: Array[String] = []
 var _rng := RandomNumberGenerator.new()
 
 signal time_updated(day_num: int, hour: int, minute: int, phase_name: String)
 signal day_changed(new_day: int, day_name: String, new_weather: int)
+signal midnight_rollover(completed_day: int, completed_day_name: String, new_day: int)
 signal weather_changed(new_weather: int, weather_name: String)
 signal lightning_struck()
 
@@ -188,6 +190,8 @@ func _auto_water_ladang() -> void:
 
 
 func _advance_to_next_day(reset_to_morning: bool) -> void:
+	var completed_day := day_number
+	var completed_day_name := get_day_name()
 	day_number += 1
 	if reset_to_morning:
 		current_minutes = 6.0 * 60.0
@@ -196,11 +200,51 @@ func _advance_to_next_day(reset_to_morning: bool) -> void:
 	tomorrow_weather = _roll_random_weather(next_w)
 	set_weather(next_w)
 	day_changed.emit(day_number, get_day_name(), current_weather)
+	if not reset_to_morning:
+		midnight_rollover.emit(completed_day, completed_day_name, day_number)
 	_emit_time_if_changed(true)
 
 
 func sleep_until_morning() -> void:
 	_advance_to_next_day(true)
+
+
+func push_pause(reason: String) -> void:
+	if not reason.is_empty() and not _pause_reasons.has(reason):
+		_pause_reasons.append(reason)
+	is_paused = not _pause_reasons.is_empty()
+
+
+func pop_pause(reason: String) -> void:
+	_pause_reasons.erase(reason)
+	is_paused = not _pause_reasons.is_empty()
+
+
+func serialize() -> Dictionary:
+	return {
+		"day_number": day_number,
+		"current_minutes": current_minutes,
+		"current_weather": current_weather,
+		"tomorrow_weather": tomorrow_weather,
+		"midday_shift_done_day": _midday_shift_done_day,
+	}
+
+
+func deserialize(data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	day_number = maxi(1, int(data.get("day_number", 1)))
+	current_minutes = clampf(float(data.get("current_minutes", 390.0)), 0.0, 1439.9)
+	tomorrow_weather = clampi(int(data.get("tomorrow_weather", WeatherType.BERAWAN)), WeatherType.CERAH, WeatherType.HUJAN_DERAS)
+	_midday_shift_done_day = int(data.get("midday_shift_done_day", -1))
+	var saved_w := clampi(int(data.get("current_weather", WeatherType.CERAH)), WeatherType.CERAH, WeatherType.HUJAN_DERAS)
+	current_weather = saved_w
+	if is_raining():
+		_rain_water_timer = 0.5
+		_thunder_timer = _rng.randf_range(5.0, 12.0)
+	_update_rain_audio()
+	weather_changed.emit(current_weather, get_weather_name())
+	_emit_time_if_changed(true)
 
 
 func advance_time_minutes(delta_mins: float) -> void:
@@ -295,13 +339,37 @@ func is_night() -> bool:
 
 func get_night_intensity() -> float:
 	var h := get_hour_float()
-	if h >= 19.5 or h < 4.75:
+	if h >= 19.25 or h < 4.75:
 		return 1.0
-	if h >= 17.5 and h < 19.5:
-		return clampf((h - 17.5) / 2.0, 0.0, 1.0)
+	if h >= 17.0 and h < 19.25:
+		return clampf((h - 17.0) / 2.25, 0.0, 1.0)
 	if h >= 4.75 and h < 6.5:
 		return clampf(1.0 - (h - 4.75) / 1.75, 0.0, 1.0)
 	return 0.0
+
+
+func get_lamp_intensity() -> float:
+	## Intensitas nyala lampu jalan, teras, warung, & jendela rumah:
+	## - Mulai menyala hangat saat petang/sore akhir (16:45), penuh saat senja & malam (18:30-05:15)
+	## - Juga otomatis menyala saat cuaca gelap (Hujan / Hujan Deras) meski di siang hari!
+	var h := get_hour_float()
+	var time_factor := 0.0
+	if h >= 18.5 or h < 5.25:
+		time_factor = 1.0
+	elif h >= 16.75 and h < 18.5:
+		time_factor = clampf((h - 16.75) / 1.75, 0.0, 1.0)
+	elif h >= 5.25 and h < 6.75:
+		time_factor = clampf(1.0 - (h - 5.25) / 1.5, 0.0, 1.0)
+
+	var weather_factor := 0.0
+	if current_weather == WeatherType.HUJAN_DERAS:
+		weather_factor = 0.85
+	elif current_weather == WeatherType.HUJAN:
+		weather_factor = 0.52
+	elif current_weather == WeatherType.BERAWAN and (h >= 16.0 or h < 7.0):
+		weather_factor = 0.35
+
+	return clampf(maxf(time_factor, weather_factor), 0.0, 1.0)
 
 
 func get_sun_beam_intensity() -> float:

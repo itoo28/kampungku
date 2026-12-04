@@ -21,6 +21,8 @@ const SFX_PATHS: Dictionary = {
 	"door_slide": "res://audio/sfx/door_slide.wav",
 	"wood_door": "res://audio/sfx/wood_door.wav",
 	"thunder_distant": "res://audio/sfx/thunder_distant.wav",
+	"coin_cash": "res://audio/sfx/coin_cash.wav",
+	"save_chime": "res://audio/sfx/save_chime.wav",
 }
 
 @export var autoplay_bgm: bool = true
@@ -40,9 +42,11 @@ signal bgm_mute_changed(muted: bool)
 
 func _ready() -> void:
 	for key in SFX_PATHS:
-		var stream := load(SFX_PATHS[key]) as AudioStream
-		if stream:
-			_streams[key] = stream
+		var path_str: String = String(SFX_PATHS[key])
+		if ResourceLoader.exists(path_str):
+			var stream := load(path_str) as AudioStream
+			if stream:
+				_streams[key] = stream
 
 	for i in range(POOL_SIZE):
 		var player := AudioStreamPlayer.new()

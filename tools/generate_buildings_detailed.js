@@ -1028,11 +1028,11 @@ function buildIndomaret() {
     c.ellipse(lx + 1, 61, 4, 2.5, '#fff5c230');
   }
 
-  // Crisp Framed White Signboard Plaque ("INDOMARET")
+  // Crisp Framed White Signboard Plaque ("INDO MARKET")
   c.bevelBox(28, 34, 104, 18, P.INDO_BLUE_DK, P.WHITE_SPEC, P.WHITE_SPEC, P.WHITE_SHAD);
   c.rect(30, 36, 100, 2, P.INDO_RED);
   c.rect(30, 48, 100, 2, P.INDO_BLUE);
-  drawText5x7(c, 'INDOMARET', 80, 39, P.INDO_BLUE_DK, '#c5d6f0', 2);
+  drawText5x7(c, 'INDO MARKET', 80, 39, P.INDO_BLUE_DK, '#c5d6f0', 2);
 
   // Left Wide Storefront Glass Window (Detailed Colorful Snack Aisles & Reflections!)
   c.bevelBox(20, 65, 42, 34, P.SLATE_DARK, P.SLATE_HI, P.GLASS_DARK, P.SLATE_DEEP);
@@ -1153,10 +1153,10 @@ function buildAlfamart() {
     c.ellipse(lx + 1, 62, 4, 2.5, '#fff5c230');
   }
 
-  // Crisp White Framed Sign Plaque ("ALFAMART" in bold Alfamart red!)
+  // Crisp White Framed Sign Plaque ("BETAMART" in bold red!)
   c.bevelBox(30, 33, 100, 16, P.INDO_RED_DK, P.WHITE_SPEC, P.WHITE_SPEC, P.WHITE_SHAD);
   c.rect(32, 46, 96, 2, P.INDO_YEL);
-  drawText5x7(c, 'ALFAMART', 80, 37, P.INDO_RED, '#f5c7c4', 2);
+  drawText5x7(c, 'BETAMART', 80, 37, P.INDO_RED, '#f5c7c4', 2);
 
   // Left Storefront Glass Window (Colorful Snacks & Coffee Corner)
   c.bevelBox(20, 65, 42, 34, P.INDO_RED_DK, P.INDO_RED_HI, P.GLASS_DARK, P.SLATE_DEEP);

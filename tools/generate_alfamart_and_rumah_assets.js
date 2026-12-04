@@ -450,12 +450,12 @@ function buildAlfaBackWall() {
   c.hline(124, 43, 8, '#a6e0ff66');
   c.hline(138, 45, 10, '#a6e0ff55');
 
-  // Center Prominent Alfamart Plaque ("ALFAMART")
+  // Center Prominent Minimarket Plaque ("BETAMART")
   c.bevelBox(176, 27, 128, 26, P.ALFA_RED_DK, P.WHITE_SPEC, P.WHITE_SPEC, P.WHITE_SHAD);
   c.rect(178, 29, 124, 2, P.ALFA_RED);
   c.rect(178, 46, 124, 2, P.ALFA_YEL);
   c.rect(178, 48, 124, 3, P.ALFA_BLUE);
-  drawText5x7(c, 'ALFAMART', 240, 34, P.ALFA_RED, '#f5c7c4', 2);
+  drawText5x7(c, 'BETAMART', 240, 34, P.ALFA_RED, '#f5c7c4', 2);
 
   // Small blue promo poster right of center
   c.bevelBox(314, 32, 18, 26, P.ALFA_BLUE_DK, P.ALFA_YEL_HI, P.ALFA_BLUE, P.ALFA_BLUE_DK);

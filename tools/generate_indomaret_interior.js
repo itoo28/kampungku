@@ -453,12 +453,12 @@ function buildBackWall() {
     c.rect(lx - 22, 28, 44, 5, '#ffffff2c');
   }
 
-  // Center Prominent Signboard ("INDOMARET KAMPUNG" + "SELAMAT DATANG")
+  // Center Prominent Signboard ("INDO MARKET" + "SELAMAT DATANG")
   c.bevelBox(172, 27, 136, 26, P.INDO_BLUE_DK, P.WHITE_SPEC, P.WHITE_SPEC, P.WHITE_SHAD);
   c.rect(174, 29, 132, 2, P.INDO_RED);
   c.rect(174, 31, 132, 1, P.INDO_YEL);
   c.rect(174, 49, 132, 2, P.INDO_BLUE);
-  drawText5x7(c, 'INDOMARET', 240, 34, P.INDO_BLUE_DK, '#cfe0f7', 2);
+  drawText5x7(c, 'INDO MARKET', 240, 34, P.INDO_BLUE_DK, '#cfe0f7', 2);
   // Subtle subtitle dots/bar
   c.rect(198, 44, 84, 3, P.INDO_RED);
   c.rect(202, 45, 76, 1, P.INDO_YEL_HI);

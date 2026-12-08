@@ -176,6 +176,9 @@ func enter_interior(door: BuildingDoor) -> void:
 	var shop_ui := _root_scene.get_node_or_null("ShopUI")
 	if shop_ui and shop_ui.get("is_open") == true and shop_ui.has_method("close_shop"):
 		shop_ui.call("close_shop")
+	var land_ui := _root_scene.get_node_or_null("LandExpansionUI")
+	if land_ui and land_ui.get("is_open") == true and land_ui.has_method("close_panel"):
+		land_ui.call("close_panel")
 
 	if _petani.has_method("set_transition_locked"):
 		_petani.set_transition_locked(true)
@@ -280,6 +283,9 @@ func exit_interior(exit_door: BuildingDoor) -> void:
 	var shop_ui := _root_scene.get_node_or_null("ShopUI")
 	if shop_ui and shop_ui.get("is_open") == true and shop_ui.has_method("close_shop"):
 		shop_ui.call("close_shop")
+	var land_ui := _root_scene.get_node_or_null("LandExpansionUI")
+	if land_ui and land_ui.get("is_open") == true and land_ui.has_method("close_panel"):
+		land_ui.call("close_panel")
 
 	if _petani.has_method("set_transition_locked"):
 		_petani.set_transition_locked(true)

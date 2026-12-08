@@ -109,6 +109,7 @@ func build_save_payload() -> Dictionary:
 		"saved_at_unix": int(Time.get_unix_time_from_system()),
 		"economy": _economy.call("serialize") if (_economy and _economy.has_method("serialize")) else {},
 		"inventory": _inventory.call("serialize") if (_inventory and _inventory.has_method("serialize")) else {},
+		"land_expansion": _ladang.call("serialize_expansion") if (_ladang and _ladang.has_method("serialize_expansion")) else {},
 		"ladang": _ladang.call("serialize") if (_ladang and _ladang.has_method("serialize")) else [],
 		"time_weather": _time_weather.call("serialize") if (_time_weather and _time_weather.has_method("serialize")) else {},
 		"player": {
@@ -190,7 +191,9 @@ func load_game() -> bool:
 	if _economy and _economy.has_method("deserialize") and data.get("economy") is Dictionary:
 		_economy.call("deserialize", data["economy"])
 
-	# 2. Petak Ladang & Tanaman
+	# 2. Perluasan Lahan, Petak Ladang, & Tanaman
+	if _ladang and _ladang.has_method("deserialize_expansion") and data.get("land_expansion") is Dictionary:
+		_ladang.call("deserialize_expansion", data["land_expansion"])
 	if _ladang and _ladang.has_method("deserialize") and data.get("ladang") is Array:
 		_ladang.call("deserialize", data["ladang"])
 

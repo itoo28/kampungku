@@ -161,16 +161,14 @@ func _layout_bubble(speaker_name: String, message: String) -> void:
 
 	var content_w := clampf(ceilf(longest_px) + 6.0, 84.0, max_text_width)
 
-	_speaker_lbl.custom_minimum_size = Vector2(content_w, 0.0)
-	_message_lbl.custom_minimum_size = Vector2(content_w, 0.0)
-	_content_box.custom_minimum_size = Vector2(content_w, 0.0)
-	_content_box.size = Vector2(content_w, 0.0)
-
 	# Hitung tinggi aktual setelah wrap teks (termasuk line_spacing 2px antar baris)
+	# Catatan: Jangan pakai _content_box.get_combined_minimum_size().y sebelum layout pass,
+	# karena Label dengan autowrap saat lebar awalnya 0px akan menghitung 1 huruf per baris!
 	var msg_h := 16.0
 	if font:
 		var line_h := maxf(12.0, font.get_height(msg_size))
-		var multi_sz := font.get_multiline_string_size(message, HORIZONTAL_ALIGNMENT_CENTER, content_w, msg_size, -1, TextServer.BREAK_WORD_BOUND | TextServer.BREAK_MANDATORY)
+		var break_flags: int = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_GRAPHEME_BOUND | TextServer.BREAK_ADAPTIVE
+		var multi_sz := font.get_multiline_string_size(message, HORIZONTAL_ALIGNMENT_CENTER, content_w, msg_size, -1, break_flags)
 		var est_lines := maxi(1, int(ceilf(multi_sz.y / line_h)))
 		msg_h = maxf(16.0, ceilf(multi_sz.y) + float(est_lines - 1) * 2.5 + 4.0)
 	else:
@@ -180,9 +178,13 @@ func _layout_bubble(speaker_name: String, message: String) -> void:
 	if _speaker_lbl.visible:
 		spk_h = 16.0 if not font else maxf(14.0, ceilf(font.get_height(spk_size)) + 3.0)
 
-	var content_h := msg_h + (spk_h + 3.0 if _speaker_lbl.visible else 0.0)
-	var min_vbox_h := ceilf(_content_box.get_combined_minimum_size().y)
-	content_h = maxf(content_h, min_vbox_h)
+	var content_h := msg_h + (spk_h + 2.0 if _speaker_lbl.visible else 0.0)
+
+	_speaker_lbl.custom_minimum_size = Vector2(content_w, spk_h)
+	_speaker_lbl.size = Vector2(content_w, spk_h)
+	_message_lbl.custom_minimum_size = Vector2(content_w, msg_h)
+	_message_lbl.size = Vector2(content_w, msg_h)
+	_content_box.custom_minimum_size = Vector2(content_w, content_h)
 	_content_box.size = Vector2(content_w, content_h)
 
 	var box_w := ceilf((content_w + PAD_X * 2.0) * 0.5) * 2.0

@@ -22,6 +22,16 @@ const SFX_PATHS: Dictionary = {
 	"wood_door": "res://audio/sfx/wood_door.wav",
 	"thunder_distant": "res://audio/sfx/thunder_distant.wav",
 	"coin_cash": "res://audio/sfx/coin_cash.wav",
+	"coin_spend": "res://audio/sfx/coin_spend.wav",
+	"land_expand": "res://audio/sfx/land_expand.wav",
+	"fertilize_sparkle": "res://audio/sfx/fertilize_sparkle.wav",
+	"npc_greet": "res://audio/sfx/npc_greet.wav",
+	"crop_ready": "res://audio/sfx/crop_ready.wav",
+	"sleep_lullaby": "res://audio/sfx/sleep_lullaby.wav",
+	"morning_chime": "res://audio/sfx/morning_chime.wav",
+	"bag_rustle": "res://audio/sfx/bag_rustle.wav",
+	"furniture_interact": "res://audio/sfx/furniture_interact.wav",
+	"weather_switch": "res://audio/sfx/weather_switch.wav",
 	"save_chime": "res://audio/sfx/save_chime.wav",
 }
 
@@ -43,10 +53,9 @@ signal bgm_mute_changed(muted: bool)
 func _ready() -> void:
 	for key in SFX_PATHS:
 		var path_str: String = String(SFX_PATHS[key])
-		if ResourceLoader.exists(path_str):
-			var stream := load(path_str) as AudioStream
-			if stream:
-				_streams[key] = stream
+		var stream: AudioStream = _load_audio_safe(path_str)
+		if stream:
+			_streams[key] = stream
 
 	for i in range(POOL_SIZE):
 		var player := AudioStreamPlayer.new()
@@ -55,6 +64,19 @@ func _ready() -> void:
 		_players.append(player)
 
 	_setup_bgm()
+
+
+func _load_audio_safe(res_path: String) -> AudioStream:
+	if ResourceLoader.exists(res_path):
+		var loaded := load(res_path) as AudioStream
+		if loaded:
+			return loaded
+	var abs_path := ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(abs_path) and res_path.to_lower().ends_with(".wav"):
+		var wav := AudioStreamWAV.load_from_file(abs_path)
+		if wav:
+			return wav
+	return null
 
 
 func _setup_bgm() -> void:
@@ -99,6 +121,10 @@ func _on_bgm_finished() -> void:
 
 
 func play(sfx_name: String, volume_db: float = -2.0, pitch_variance: float = 0.06) -> void:
+	play_pitched(sfx_name, volume_db, 1.0, pitch_variance)
+
+
+func play_pitched(sfx_name: String, volume_db: float = -2.0, base_pitch: float = 1.0, pitch_variance: float = 0.06) -> void:
 	if is_muted or _players.is_empty():
 		return
 	var stream: AudioStream = _streams.get(sfx_name, null)
@@ -109,7 +135,7 @@ func play(sfx_name: String, volume_db: float = -2.0, pitch_variance: float = 0.0
 	_next_player_idx = (_next_player_idx + 1) % _players.size()
 	player.stream = stream
 	player.volume_db = volume_db
-	player.pitch_scale = 1.0 + randf_range(-pitch_variance, pitch_variance) if pitch_variance > 0.0 else 1.0
+	player.pitch_scale = maxf(0.25, base_pitch + (randf_range(-pitch_variance, pitch_variance) if pitch_variance > 0.0 else 0.0))
 	player.play()
 
 

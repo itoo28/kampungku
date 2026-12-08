@@ -19,6 +19,8 @@ extends CharacterBody2D
 @export var time_weather_hud_node: NodePath = ^"../../TimeWeatherHUD"
 @export var shop_ui_node: NodePath = ^"../../ShopUI"
 @export var daily_summary_ui_node: NodePath = ^"../../DailySummaryUI"
+@export var land_expansion_ui_node: NodePath = ^"../../LandExpansionUI"
+@export var land_expansion_world_node: NodePath = ^"../LandExpansionWorld"
 @export var save_manager_node: NodePath = ^"../../SaveManager"
 @export var interaction_offset: Vector2 = Vector2.ZERO
 @export var interaction_distance: float = 56.0
@@ -62,6 +64,8 @@ var _footstep_timer: float = 0.0
 @onready var time_weather_hud: TimeWeatherHUD = get_node_or_null(time_weather_hud_node) as TimeWeatherHUD
 @onready var shop_ui: CanvasLayer = get_node_or_null(shop_ui_node) as CanvasLayer
 @onready var daily_summary_ui: CanvasLayer = get_node_or_null(daily_summary_ui_node) as CanvasLayer
+@onready var land_expansion_ui: CanvasLayer = get_node_or_null(land_expansion_ui_node) as CanvasLayer
+@onready var land_expansion_world: Node2D = get_node_or_null(land_expansion_world_node) as Node2D
 @onready var save_manager: Node = get_node_or_null(save_manager_node)
 
 signal cangkul_dilakukan(target_coords: Vector2i)
@@ -93,6 +97,10 @@ func _ready() -> void:
 		shop_ui = root_parent.get_node_or_null("ShopUI") as CanvasLayer
 	if not daily_summary_ui and root_parent:
 		daily_summary_ui = root_parent.get_node_or_null("DailySummaryUI") as CanvasLayer
+	if not land_expansion_ui and root_parent:
+		land_expansion_ui = root_parent.get_node_or_null("LandExpansionUI") as CanvasLayer
+	if not land_expansion_world and get_parent():
+		land_expansion_world = get_parent().get_node_or_null("LandExpansionWorld") as Node2D
 	if not save_manager and root_parent:
 		save_manager = root_parent.get_node_or_null("SaveManager")
 
@@ -103,6 +111,8 @@ func _is_modal_blocking() -> bool:
 	if shop_ui and shop_ui.get("is_open") == true:
 		return true
 	if daily_summary_ui and daily_summary_ui.get("is_open") == true:
+		return true
+	if land_expansion_ui and land_expansion_ui.get("is_open") == true:
 		return true
 	return false
 
@@ -145,6 +155,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if in_interior:
 			if active_interior and active_interior.has_method("try_interact_nearby"):
 				active_interior.try_interact_nearby()
+			get_viewport().set_input_as_handled()
+			return
+		if land_expansion_world and land_expansion_world.has_method("try_interact_nearby") and land_expansion_world.call("try_interact_nearby", global_position) == true:
 			get_viewport().set_input_as_handled()
 			return
 		lakukan_aksi_petak()
@@ -288,6 +301,8 @@ func _is_point_over_any_ui(screen_pos: Vector2) -> bool:
 		return true
 	if daily_summary_ui and daily_summary_ui.has_method("is_point_over_ui") and daily_summary_ui.call("is_point_over_ui", screen_pos) == true:
 		return true
+	if land_expansion_ui and land_expansion_ui.has_method("is_point_over_ui") and land_expansion_ui.call("is_point_over_ui", screen_pos) == true:
+		return true
 	if loadout_ui and loadout_ui.is_point_over_ui(screen_pos):
 		return true
 	if time_weather_hud and time_weather_hud.is_point_over_ui(screen_pos):
@@ -400,6 +415,8 @@ func _handle_tap_at_screen_pos(screen_pos: Vector2) -> void:
 	if in_interior:
 		if active_interior and active_interior.has_method("try_interact_at_world_pos"):
 			active_interior.try_interact_at_world_pos(world_pos)
+		return
+	if land_expansion_world and land_expansion_world.has_method("try_interact_at_world_pos") and land_expansion_world.call("try_interact_at_world_pos", world_pos, global_position) == true:
 		return
 	if not ladang:
 		return
@@ -586,7 +603,7 @@ func _play_fertilize_animation(dir: Vector2, coords: Vector2i, tile_center: Vect
 			if inventory:
 				inventory.consume_from_slot(inventory.selected_slot, 1)
 			if sfx:
-				sfx.play("harvest_pop", -2.0, 0.07)
+				sfx.play("fertilize_sparkle", -1.5, 0.05)
 			_spawn_sparkle_fx(tile_center, Color(0.55, 1.0, 0.52), 8)
 			_spawn_floating_text(tile_center + Vector2(0, -18), "Pupuk! +1 Tahap")
 			aksi_ladang_dilakukan.emit("fertilize", coords)

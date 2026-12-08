@@ -68,6 +68,8 @@
 [ext_resource type="Script" path="res://shop_ui.gd" id="68_shop_ui"]
 [ext_resource type="Script" path="res://daily_summary_ui.gd" id="69_daily_summary_ui"]
 [ext_resource type="Script" path="res://save_manager.gd" id="70_save_mgr"]
+[ext_resource type="Script" path="res://land_expansion_world.gd" id="71_land_world"]
+[ext_resource type="Script" path="res://land_expansion_ui.gd" id="72_land_ui"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_tebing"]
 size = Vector2(1024, 32)
@@ -2051,6 +2053,9 @@ script = ExtResource("44_village_atmo")
 [node name="VillageLife" type="Node2D" parent="DuniaKampung"]
 script = ExtResource("50_village_life")
 
+[node name="LandExpansionWorld" type="Node2D" parent="DuniaKampung"]
+script = ExtResource("71_land_world")
+
 [node name="SfxManager" type="Node" parent="." unique_id=124769879]
 script = ExtResource("38_sfx_script")
 
@@ -2077,6 +2082,9 @@ script = ExtResource("68_shop_ui")
 
 [node name="DailySummaryUI" type="CanvasLayer" parent="."]
 script = ExtResource("69_daily_summary_ui")
+
+[node name="LandExpansionUI" type="CanvasLayer" parent="."]
+script = ExtResource("72_land_ui")
 
 [node name="SaveManager" type="Node" parent="."]
 script = ExtResource("70_save_mgr")

@@ -51,11 +51,75 @@ const CROP_DEFS: Dictionary = {
 	}
 }
 
+# Level perluasan Ladang Utama (upgrade bertahap via Papan Ladang)
+const MAIN_FARM_LEVELS: Array[Dictionary] = [
+	{
+		"level": 1,
+		"name": "Ladang Utama Lv. 1",
+		"rect": Rect2i(11, 12, 6, 4),
+		"cost": 0,
+		"desc": "Lahan awal (6x4 petak).",
+	},
+	{
+		"level": 2,
+		"name": "Ladang Utama Lv. 2",
+		"rect": Rect2i(11, 12, 6, 5),
+		"cost": 20000,
+		"desc": "Perluas 1 baris ke selatan (+6 petak).",
+	},
+	{
+		"level": 3,
+		"name": "Ladang Utama Lv. 3",
+		"rect": Rect2i(10, 12, 7, 5),
+		"cost": 40000,
+		"desc": "Perluas ke barat rapat jalan utama (+5 petak).",
+	},
+	{
+		"level": 4,
+		"name": "Ladang Utama Lv. 4",
+		"rect": Rect2i(10, 12, 8, 5),
+		"cost": 70000,
+		"desc": "Buka sisi timur & rapikan pohon kelapa (+5 petak).",
+		"clear_nodes": ["PohonKelapa2"],
+	},
+]
+
+# Kapling lahan baru di area lain yang bisa dibeli lewat Papan DIJUAL atau menu Kelola Lahan
+const EXTRA_PLOT_DEFS: Array[Dictionary] = [
+	{
+		"id": "kapling_utara_barat",
+		"name": "Kebun Tepi Barat",
+		"location": "Utara Jalan Sawah Barat (kiri Saung Sawah)",
+		"rect": Rect2i(-7, 11, 7, 3),
+		"cost": 35000,
+		"sign_pos": Vector2(-192.0, 884.0),
+	},
+	{
+		"id": "kapling_barat",
+		"name": "Kebun Sawah Barat",
+		"location": "Selatan Jalan Sawah Barat (tepi Kali Desa)",
+		"rect": Rect2i(-7, 17, 7, 5),
+		"cost": 55000,
+		"sign_pos": Vector2(-192.0, 1102.0),
+	},
+	{
+		"id": "kapling_seberang",
+		"name": "Kebun Seberang Kali",
+		"location": "Seberang Jembatan Utama (dekat Lumbung Selatan)",
+		"rect": Rect2i(11, 30, 8, 4),
+		"cost": 80000,
+		"sign_pos": Vector2(960.0, 1934.0),
+	},
+]
+
 # Zona khusus yang diizinkan untuk mencangkul/menanam (koordinat petak 64x64).
 # Default: col 11..16, row 12..15 -> area dunia X: 704..1088, Y: 768..1024 (6x4 petak)
 @export var farmable_zones: Array[Rect2i] = [
 	Rect2i(11, 12, 6, 4)
 ]
+
+var main_farm_level: int = 1
+var unlocked_plots: Array[String] = []
 
 # Area jalan batu/jembatan desa untuk SFX langkah & pencegahan cangkul
 @export var road_world_rects: Array[Rect2] = [
@@ -92,6 +156,7 @@ signal tanaman_ditanam(coords: Vector2i, crop_id: String)
 signal tanaman_tumbuh(coords: Vector2i, crop_id: String, new_stage: int)
 signal tanaman_dipanen(coords: Vector2i, item_id: String, amount: int)
 signal tile_ditolak(coords: Vector2i)
+signal land_expanded(kind: String, id_or_level: String, added_tiles: int)
 
 
 func _ready() -> void:
@@ -118,6 +183,8 @@ func _ready() -> void:
 			var tex := load(tex_path) as Texture2D
 			arr.append(tex)
 		_crop_textures[crop_id] = arr
+
+	_rebuild_farmable_zones()
 
 	# Siapkan petak ladang awal (3x2) di sudut kiri atas Area Ladang
 	if ladang_data.is_empty():
@@ -161,6 +228,10 @@ func _process(delta: float) -> void:
 					info["watered"] = false
 					set_cell(coords, SOURCE_ID_TILLED, ATLAS_COORDS_TILLED)
 				_update_crop_visual(coords, true)
+				if stage == MAX_GROWTH_STAGE and visible:
+					var sfx_node: Node = get_parent().get_node_or_null("SfxManager") if get_parent() else null
+					if sfx_node and sfx_node.has_method("play"):
+						sfx_node.call("play", "crop_ready", -6.0, 0.05)
 				tanaman_tumbuh.emit(coords, crop_id, stage)
 			else:
 				info["growth_timer"] = timer
@@ -449,6 +520,119 @@ func _update_crop_visual(coords: Vector2i, animate_pop: bool = false) -> void:
 
 func get_tile_info(coords: Vector2i) -> Dictionary:
 	return ladang_data.get(coords, {})
+
+
+# ==========================================
+# Sistem Perluasan Ladang Utama & Beli Kapling Baru
+# ==========================================
+
+func get_main_farm_rect() -> Rect2i:
+	var idx: int = clampi(main_farm_level - 1, 0, MAIN_FARM_LEVELS.size() - 1)
+	return MAIN_FARM_LEVELS[idx]["rect"]
+
+
+func can_upgrade_main_farm() -> bool:
+	return main_farm_level < MAIN_FARM_LEVELS.size()
+
+
+func get_next_main_farm_upgrade() -> Dictionary:
+	if not can_upgrade_main_farm():
+		return {}
+	return MAIN_FARM_LEVELS[main_farm_level]
+
+
+func upgrade_main_farm() -> bool:
+	if not can_upgrade_main_farm():
+		return false
+	var old_rect: Rect2i = get_main_farm_rect()
+	var old_tiles: int = old_rect.size.x * old_rect.size.y
+	main_farm_level += 1
+	_rebuild_farmable_zones()
+	var new_rect: Rect2i = get_main_farm_rect()
+	var added: int = maxi(0, (new_rect.size.x * new_rect.size.y) - old_tiles)
+	land_expanded.emit("main_upgrade", str(main_farm_level), added)
+	return true
+
+
+func is_plot_unlocked(plot_id: String) -> bool:
+	return unlocked_plots.has(plot_id)
+
+
+func get_plot_def(plot_id: String) -> Dictionary:
+	for p in EXTRA_PLOT_DEFS:
+		if String(p["id"]) == plot_id:
+			return p
+	return {}
+
+
+func unlock_plot(plot_id: String) -> bool:
+	if is_plot_unlocked(plot_id):
+		return false
+	var p_def: Dictionary = get_plot_def(plot_id)
+	if p_def.is_empty():
+		return false
+	unlocked_plots.append(plot_id)
+	_rebuild_farmable_zones()
+	var r: Rect2i = p_def["rect"]
+	var added: int = r.size.x * r.size.y
+	land_expanded.emit("buy_plot", plot_id, added)
+	return true
+
+
+func get_total_farmable_tiles() -> int:
+	var total: int = 0
+	for z in farmable_zones:
+		total += z.size.x * z.size.y
+	return total
+
+
+func _rebuild_farmable_zones() -> void:
+	farmable_zones.clear()
+	farmable_zones.append(get_main_farm_rect())
+	for p in EXTRA_PLOT_DEFS:
+		var pid: String = String(p["id"])
+		if unlocked_plots.has(pid):
+			farmable_zones.append(p["rect"])
+	_sync_cleared_obstacles()
+
+
+func _sync_cleared_obstacles() -> void:
+	var dunia: Node = get_parent().get_node_or_null("DuniaKampung") if get_parent() else null
+	if not dunia:
+		return
+	for lv_def in MAIN_FARM_LEVELS:
+		var req_lv: int = int(lv_def.get("level", 1))
+		var nodes_arr: Array = lv_def.get("clear_nodes", [])
+		for node_name in nodes_arr:
+			var obj: Node = dunia.get_node_or_null(String(node_name))
+			if not obj:
+				continue
+			var cleared: bool = main_farm_level >= req_lv
+			if obj is CanvasItem:
+				(obj as CanvasItem).visible = not cleared
+			var col: CollisionShape2D = obj.get_node_or_null("CollisionShape2D") as CollisionShape2D
+			if col:
+				col.set_deferred("disabled", cleared)
+
+
+func serialize_expansion() -> Dictionary:
+	return {
+		"main_farm_level": main_farm_level,
+		"unlocked_plots": unlocked_plots.duplicate(),
+	}
+
+
+func deserialize_expansion(data: Dictionary) -> void:
+	main_farm_level = clampi(int(data.get("main_farm_level", 1)), 1, MAIN_FARM_LEVELS.size())
+	unlocked_plots.clear()
+	var raw_plots = data.get("unlocked_plots", [])
+	if raw_plots is Array:
+		for raw_id in raw_plots:
+			var pid: String = String(raw_id)
+			if not get_plot_def(pid).is_empty() and not unlocked_plots.has(pid):
+				unlocked_plots.append(pid)
+	_rebuild_farmable_zones()
+	land_expanded.emit("reload", str(main_farm_level), 0)
 
 
 func serialize() -> Array:

@@ -62,6 +62,8 @@ const TEX_ANIMAL := {
 var _dunia: Node2D = null
 var _petani: Node2D = null
 var _time_weather: TimeWeatherManager = null
+var _ladang: Ladang = null
+var _sfx: Node = null
 var _rng := RandomNumberGenerator.new()
 
 var _npcs: Array[Dictionary] = []
@@ -86,6 +88,8 @@ func _ready() -> void:
 		var root := _dunia.get_parent()
 		if root:
 			_time_weather = root.get_node_or_null("TimeWeatherManager") as TimeWeatherManager
+			_ladang = root.get_node_or_null("Ladang") as Ladang
+			_sfx = root.get_node_or_null("SfxManager")
 
 	if not _spawned:
 		_spawned = true
@@ -161,10 +165,9 @@ func _spawn_villagers() -> void:
 				Vector2(-120.0, 322.0),
 				Vector2(576.0, 322.0),
 				Vector2(576.0, 956.0),
-				Vector2(340.0, 956.0),
+				Vector2(-240.0, 956.0),
 				Vector2(576.0, 956.0),
-				Vector2(1220.0, 956.0),
-				Vector2(576.0, 956.0),
+				Vector2(576.0, 1410.0),
 				Vector2(576.0, 322.0),
 			],
 			"lines_day": [
@@ -498,8 +501,11 @@ func _update_villagers(delta: float, is_night: bool, is_rain: bool) -> void:
 		else:
 			var move_spd := float(npc["speed"]) * (1.2 if is_rain else 1.0)
 			var step := to_target.normalized() * minf(move_spd * delta, dist)
-			node.position += step
-			var row := _dir_to_row(to_target)
+			var next_pos: Vector2 = _resolve_farm_safe_position(node.position, node.position + step, 26.0)
+			var actual_step: Vector2 = next_pos - node.position
+			node.position = next_pos
+			var move_dir: Vector2 = actual_step if actual_step.length_squared() > 0.01 else to_target
+			var row := _dir_to_row(move_dir)
 			npc["facing_row"] = row
 			npc["anim_timer"] = float(npc["anim_timer"]) + delta
 			if float(npc["anim_timer"]) >= 0.14:
@@ -509,6 +515,62 @@ func _update_villagers(delta: float, is_night: bool, is_rain: bool) -> void:
 			spr.flip_h = false
 			spr.frame_coords = Vector2i(col, row)
 			spr.scale = Vector2.ONE
+
+
+func _get_protected_farm_world_rects(pad: float = 24.0) -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	if _ladang:
+		for z in _ladang.farmable_zones:
+			rects.append(Rect2(
+				Vector2(float(z.position.x) * 64.0 - pad, float(z.position.y) * 64.0 - pad),
+				Vector2(float(z.size.x) * 64.0 + pad * 2.0, float(z.size.y) * 64.0 + pad * 2.0)
+			))
+	for p_def in Ladang.EXTRA_PLOT_DEFS:
+		var z: Rect2i = p_def["rect"]
+		rects.append(Rect2(
+			Vector2(float(z.position.x) * 64.0 - pad, float(z.position.y) * 64.0 - pad),
+			Vector2(float(z.size.x) * 64.0 + pad * 2.0, float(z.size.y) * 64.0 + pad * 2.0)
+		))
+	return rects
+
+
+func _is_pos_in_farm(pos: Vector2, rects: Array[Rect2]) -> bool:
+	for r in rects:
+		if r.has_point(pos):
+			return true
+	return false
+
+
+func _resolve_farm_safe_position(from_pos: Vector2, desired_pos: Vector2, pad: float = 26.0) -> Vector2:
+	var rects := _get_protected_farm_world_rects(pad)
+	if not _is_pos_in_farm(desired_pos, rects):
+		return desired_pos
+
+	# Coba meluncur menyusuri pinggir luar lahan (sumbu X saja atau Y saja)
+	var try_x := Vector2(desired_pos.x, from_pos.y)
+	if not _is_pos_in_farm(try_x, rects):
+		return try_x
+	var try_y := Vector2(from_pos.x, desired_pos.y)
+	if not _is_pos_in_farm(try_y, rects):
+		return try_y
+
+	# Jika terlanjur berada di dalam area lahan (mis. baru saja diperluas), dorong keluar ke tepi terdekat
+	for r in rects:
+		if r.has_point(desired_pos):
+			var dl := absf(desired_pos.x - r.position.x)
+			var dr := absf(r.end.x - desired_pos.x)
+			var dt := absf(desired_pos.y - r.position.y)
+			var db := absf(r.end.y - desired_pos.y)
+			var m := minf(minf(dl, dr), minf(dt, db))
+			if m == dl:
+				return Vector2(r.position.x - 2.0, desired_pos.y)
+			elif m == dr:
+				return Vector2(r.end.x + 2.0, desired_pos.y)
+			elif m == dt:
+				return Vector2(desired_pos.x, r.position.y - 2.0)
+			else:
+				return Vector2(desired_pos.x, r.end.y + 2.0)
+	return from_pos
 
 
 func _trigger_npc_greeting(npc: Dictionary, is_night: bool, is_rain: bool) -> void:
@@ -545,6 +607,8 @@ func _trigger_npc_greeting(npc: Dictionary, is_night: bool, is_rain: bool) -> vo
 	var bubble: Node2D = npc.get("bubble", null)
 	if is_instance_valid(bubble) and bubble.has_method("show_message"):
 		bubble.call("show_message", String(npc["name"]), msg, 3.8)
+		if _sfx and _sfx.has_method("play"):
+			_sfx.call("play", "npc_greet", -5.5, 0.10)
 
 
 func _update_animals(delta: float, is_rain: bool) -> void:
@@ -584,7 +648,7 @@ func _update_animals(delta: float, is_rain: bool) -> void:
 				spr.texture = (a["frames"] as Array)[0]
 			else:
 				var step := diff.normalized() * minf(float(a["speed"]) * delta, d)
-				node.position += step
+				node.position = _resolve_farm_safe_position(node.position, node.position + step, 18.0)
 				if absf(diff.x) > 2.0:
 					spr.flip_h = diff.x < 0.0
 				a["anim_timer"] = float(a["anim_timer"]) + delta

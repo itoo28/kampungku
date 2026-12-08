@@ -265,7 +265,7 @@ func show_too_far_hint() -> void:
 
 	var sfx := _find_sfx_manager()
 	if sfx:
-		sfx.play("ui_click", -6.0, 0.04)
+		sfx.play("action_denied", -5.5, 0.05)
 
 	var hint := Label.new()
 	var hint_mat := CanvasItemMaterial.new()

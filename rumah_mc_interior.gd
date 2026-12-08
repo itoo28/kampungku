@@ -116,7 +116,7 @@ func _trigger_spot_interaction(spot: String) -> void:
 	match spot:
 		"kasur":
 			if sfx:
-				sfx.play("harvest_pop", -4.0, 0.03)
+				sfx.play("sleep_lullaby", -2.5, 0.02)
 			if tw_mgr and int_mgr and not int_mgr.is_transitioning:
 				if summary_ui and summary_ui.has_method("show_summary"):
 					var on_midnight := func():
@@ -180,15 +180,15 @@ func _trigger_spot_interaction(spot: String) -> void:
 					loadout_ui.toggle_storage_panel()
 					return
 			if sfx:
-				sfx.play("ui_open", -3.0, 0.04)
+				sfx.play("bag_rustle", -2.5, 0.05)
 			_show_toast(Vector2(114.0, 250.0), "Lemari penyimpanan peralatan & hasil panen.", 2.6)
 		"dapur":
 			if sfx:
-				sfx.play("ui_click", -3.0, 0.05)
+				sfx.play("furniture_interact", -2.5, 0.06)
 			_show_toast(Vector2(624.0, 20.0), "Aroma teh hangat & nasi goreng kampung!\nBikin betah di rumah.", 3.2)
 		"tv":
 			if sfx:
-				sfx.play("ui_click", -3.0, 0.05)
+				sfx.play("furniture_interact", -2.5, 0.06)
 			var msg := ""
 			if tw_mgr and (_tv_idx % 2 == 0):
 				var next_w_name := tw_mgr.get_weather_name(tw_mgr.tomorrow_weather)

@@ -543,7 +543,7 @@ func toggle_storage_panel() -> void:
 	if _tooltip_label and is_storage_open:
 		_tooltip_label.text = "Tap 2 slot (Tas / Hotbar) untuk memindahkan barang."
 	if sfx:
-		sfx.play("ui_open", -3.0, 0.04)
+		sfx.play("bag_rustle", -2.5, 0.05)
 	_refresh_all_slots()
 
 

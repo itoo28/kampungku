@@ -211,14 +211,14 @@ func _on_skip_time_pressed() -> void:
 	if time_weather:
 		time_weather.advance_time_minutes(120.0)
 	if sfx:
-		sfx.play("ui_click", -3.0, 0.05)
+		sfx.play("weather_switch", -3.0, 0.06)
 
 
 func _on_cycle_weather_pressed() -> void:
 	if time_weather:
 		time_weather.cycle_weather()
 	if sfx:
-		sfx.play("ui_click", -3.0, 0.05)
+		sfx.play("weather_switch", -3.0, 0.06)
 
 
 func _refresh_display() -> void:

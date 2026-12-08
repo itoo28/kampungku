@@ -278,6 +278,9 @@ func show_summary(
 	if time_weather and time_weather.has_method("push_pause"):
 		time_weather.call("push_pause", "daily_summary")
 
+	if sfx and sfx.has_method("play"):
+		sfx.call("play", "morning_chime", -2.0, 0.03)
+
 	var old_day_num := int(summary_data.get("day_number", 1))
 	var old_day_name := String(summary_data.get("day_name", "Senin"))
 	if _header_sub_label:

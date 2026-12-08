@@ -99,7 +99,7 @@ func interact_with_kasir() -> void:
 	if scene:
 		var sfx := scene.get_node_or_null("SfxManager") as SfxManager
 		if sfx:
-			sfx.play("ui_click", -3.0, 0.06)
+			sfx.play("npc_greet", -4.0, 0.08)
 
 
 func _build_kasir_ui() -> void:

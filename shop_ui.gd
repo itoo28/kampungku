@@ -631,7 +631,7 @@ func _on_buy_item(item_id: String, qty: int) -> void:
 	if bool(economy.call("record_purchase", item_id, item_name, qty, total_cost)):
 		inventory.call("add_item", item_id, qty)
 		if sfx and sfx.has_method("play"):
-			sfx.call("play", "coin_cash", -2.0, 0.04)
+			sfx.call("play", "coin_spend", -1.5, 0.04)
 		_set_status("Berhasil beli %dx %s (-%s)!" % [qty, item_name, _format_rupiah(total_cost, false)], Color(0.12, 0.46, 0.16))
 		_refresh_shop_view()
 
